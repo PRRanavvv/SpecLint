@@ -61,10 +61,15 @@ class IssueType(str, Enum):
     contradiction = "contradiction"
 
 
+MAX_SPEC_LENGTH = 12000
+# A rewrite must fit back into the request it came from, with the line that counts unlisted questions.
+MAX_REWRITE_LENGTH = MAX_SPEC_LENGTH + 100
+
+
 class SpecAnalysisRequest(BaseModel):
     title: str = Field(default="Untitled spec", max_length=140)
-    spec_text: str = Field(min_length=20, max_length=12000)
-    source_spec_text: str | None = Field(default=None, max_length=12000)
+    spec_text: str = Field(min_length=20, max_length=MAX_REWRITE_LENGTH)
+    source_spec_text: str | None = Field(default=None, max_length=MAX_REWRITE_LENGTH)
     strictness: Strictness = Strictness.balanced
     domain: ProjectDomain = ProjectDomain.general
     risk_overlays: list[RiskOverlay] = Field(default_factory=list, max_length=5)

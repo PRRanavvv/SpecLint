@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
-from .decisions import SECTION, drop_marks, has_mark, is_answer, kind_of, lift, put_back, read_line
+from .decisions import SECTION, UNLISTED, drop_marks, has_mark, is_answer, kind_of, lift, put_back, read_line
 
 BULLET = re.compile(r"^(?P<indent>\s*)(?:[-*+•‣◦▪·–—]|\(?(?:\d{1,3}(?:\.\d{1,3})*|[a-zA-Z]|[ivx]{1,4})[.)])\s+(?:\[[ xX]\]\s*)?(?P<body>\S.*)$")
 HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<body>.+?)\s*#*$")
@@ -69,7 +69,7 @@ class _Line:
 
 
 def split_statements(spec_text: str) -> list[Statement]:
-    marked, questions = lift(spec_text)
+    marked, questions = lift(UNLISTED.sub("", spec_text))
     statements = _split(marked)
     seen = "".join(statement.quote for statement in statements)
     # A question in a heading, a label or a table header belongs to no requirement, but it is still open.

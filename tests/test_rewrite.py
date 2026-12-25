@@ -410,3 +410,45 @@ def test_other_vague_words_in_the_same_sentence_are_still_asked_about():
 def test_a_vague_expiry_outside_a_password_reset_keeps_its_own_question():
     rewrite = analyze("Hosts can invite guests by email. Invitations expire after some time.").rewritten_spec
     assert '- "some time" in "Invitations expire after some time": [Decide: ' in rewrite
+
+
+# Questions that do not fit
+
+MORE = re.compile(r"\n\n(\d+) more open questions? (?:is|are) listed in the issues\.$")
+
+
+def _long(size, sentence="Editors can quickly publish article{0}. "):
+    return "".join(sentence.format(number) for number in range(1000))[:size].rsplit(".", 1)[0] + "."
+
+
+@pytest.mark.parametrize("size", [6000, 11000, 11900, 11960, 11999])
+@pytest.mark.parametrize("bulleted", [False, True])
+def test_a_long_rewrite_says_how_many_questions_were_left_out(size, bulleted):
+    text = _long(size, "- Editors can quickly publish article{0}.\n" if bulleted else "Editors can quickly publish article{0}. ")
+    report = analyze(text, "Long")
+    asked = len(PLACEHOLDER.findall(report.rewritten_spec))
+    left_out = MORE.search(report.rewritten_spec)
+    assert left_out and int(left_out.group(1)) == len(report.issues) - asked > 0
+    again = analyze(report.rewritten_spec, "Long")
+    assert (again.score, found(again), again.rewritten_spec) == (report.score, found(report), report.rewritten_spec)
+
+
+def test_the_note_goes_away_once_everything_fits():
+    report = analyze("Editors can publish an article.\n\n## Decisions\n- If it fails: [Decide: what happens]\n\n4 more open questions are listed in the issues.")
+    assert "more open question" not in report.rewritten_spec
+    assert [issue.title for issue in report.issues] == ["Failure behavior is not specified"]
+
+
+def test_a_short_rewrite_has_no_such_note(reports):
+    assert not any("listed in the issues" in report.rewritten_spec for report in reports.values())
+
+
+@pytest.mark.parametrize("size", [11900, 11999])
+def test_the_longest_rewrite_still_fits_the_api(size):
+    from backend.app.main import app
+
+    client = TestClient(app)
+    text = _long(size)
+    first = client.post("/api/analyze", json={"title": "Long", "spec_text": text}).json()
+    second = client.post("/api/analyze", json={"title": "Long", "spec_text": first["rewritten_spec"], "source_spec_text": text})
+    assert second.status_code == 200 and second.json()["score"] == first["score"]

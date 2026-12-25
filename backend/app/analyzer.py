@@ -11,8 +11,9 @@ import re
 
 from .acceptance import plan_tests, trace
 from .clauses import Clause, noun_phrase, parse
-from .decisions import PLACEHOLDER, drop_marks, lift, same_label, with_questions
+from .decisions import PLACEHOLDER, UNLISTED, drop_marks, lift, same_label, with_questions
 from .models import (
+    MAX_SPEC_LENGTH,
     CategoryDoc,
     EdgeCase,
     ExtractedIntent,
@@ -420,15 +421,12 @@ def _edge_cases(issues: list[SpecIssue], reading: Reading) -> list[EdgeCase]:
     return found or [EdgeCase(title="Nothing to show", scenario=f"There is no {thing} yet.", expected_behavior="An empty state explains what to do next.")]
 
 
-MAX_SPEC_LENGTH = 12000  # a rewrite must fit back into the request it came from
-
-
 def _rewrite(title: str, spec_text: str, statements: list[Statement], findings: list[Finding], reading: Reading) -> str:
     """The original sentences, one requirement per line, followed by the questions nobody has answered.
 
     Nothing is added except questions, so the score stays where it was until one of them is answered.
     """
-    text = spec_text.strip()
+    text = UNLISTED.sub("", spec_text).strip()
     asks = [ask for finding in findings for ask in finding.asks]
     if not asks:
         return text

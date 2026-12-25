@@ -198,25 +198,32 @@ def is_answer(text: str, kind: str) -> bool:
 # Rewrite
 
 
+# The last line of a rewrite that had no room for every question.
+UNLISTED = re.compile(r"\n*^\d+ more open questions? (?:is|are) listed in the issues\.[ \t]*$", re.M)
+
+
 def with_questions(text: str, asks: list[Ask], asked: set[str], limit: int) -> str:
-    """Add a line for every question that is not in the text yet, while it still fits."""
+    """Add a line for every question that is not in the text yet, while it still fits, and count the rest."""
     lines = text.split("\n")
     heading = next((index for index, line in enumerate(lines) if re.match(rf"^#{{1,6}}\s+{SECTION}\s*#*\s*$", line, re.I)), None)
     new: list[str] = []
-    size = len(text) + (0 if heading is not None else len(SECTION) + 5)
+    missing: dict[str, Ask] = {}
     for ask in asks:
-        if same_label(ask.label) in asked:
-            continue
+        if same_label(ask.label) not in asked:
+            missing.setdefault(same_label(ask.label), ask)
+    size = len(text) + (0 if heading is not None else len(SECTION) + 5)
+    for ask in missing.values():
         size += len(ask.line) + 1
         if size > limit:
             break  # the issue is still reported; only its line is left out
-        asked = asked | {same_label(ask.label)}
         new.append(ask.line)
+    left_out = len(missing) - len(new)
+    note = ["", f"{left_out} more open question{' is' if left_out == 1 else 's are'} listed in the issues."] if left_out else []
     if not new:
-        return text
+        return "\n".join([text, *note])
     if heading is None:
-        return "\n".join([text, "", f"## {SECTION}", *new])
+        return "\n".join([text, "", f"## {SECTION}", *new, *note])
     end = next((index for index in range(heading + 1, len(lines)) if re.match(r"^#{1,6}\s", lines[index])), len(lines))
     while end > heading + 1 and not lines[end - 1].strip():
         end -= 1
-    return "\n".join([*lines[:end], *new, *lines[end:]])
+    return "\n".join([*lines[:end], *new, *lines[end:], *note])
