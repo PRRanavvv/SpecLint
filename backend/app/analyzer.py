@@ -390,14 +390,13 @@ def _verdict(score: int, issues: list[SpecIssue], reading: Reading) -> str:
 
 def _summary(verdict: str, issues: list[SpecIssue], reading: Reading) -> str:
     serious = sum(1 for issue in issues if issue.severity in {Severity.critical, Severity.high})
-    about = f" about the {reading.object}" if reading.object else ""
     if reading.actor is None and reading.object is None and not issues:
         return "No clear action was found, so this result may miss problems. Say who does what."
     if verdict == "compiles":
         minor = f" It has {_count(len(issues), 'minor issue')}." if issues else ""
         return f"This spec is clear enough to build and test.{minor}"
     if verdict == "does_not_compile":
-        return f"This spec is not ready to build. It has {_count(serious or len(issues), 'serious gap' if serious else 'gap')}{about}."
+        return f"This spec is not ready to build. It has {_count(serious or len(issues), 'serious gap' if serious else 'gap')}."
     detail = f", {serious} of them serious" if serious else ""
     return f"This spec is close, but needs tightening. SpecLint found {_count(len(issues), 'issue')}{detail}."
 
