@@ -1,5 +1,7 @@
 """Every labelled spec in tests/corpus must give exactly the issues its labels allow."""
 
+import re
+
 import pytest
 
 from tests.corpus.evaluate import load_specs, run_spec
@@ -91,3 +93,16 @@ def test_generated_text_is_specific(results, spec_id):
     assert "authorized authorized" not in generated
     assert "original requirement" not in generated
     assert "none" not in generated.split()
+
+
+@pytest.mark.parametrize("spec_id", _ids(lambda spec: spec["quality"] == "good"))
+def test_numbers_in_a_requirement_reach_its_tests(results, spec_id):
+    report = results[spec_id].report
+    tests = {test.id: f"{test.given} {test.when} {test.then}" for test in report.acceptance_tests}
+    missing = [
+        (number, row.requirement)
+        for row in report.traceability
+        for number in re.findall(r"\d+", row.requirement.split(":", 1)[1])
+        if not any(re.search(rf"\b{number}", tests[test_id]) for test_id in row.tests)
+    ]
+    assert not missing

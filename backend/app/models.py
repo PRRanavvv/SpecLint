@@ -77,6 +77,7 @@ class SpecIssue(BaseModel):
     base_severity: Severity | None = None
     title: str
     evidence: str
+    evidence_quotes: list[str] = Field(default_factory=list)
     why_it_matters: str
     suggestion: str
     test_prompt: str
@@ -117,6 +118,16 @@ class ExtractedIntent(BaseModel):
     explicit_rules: list[str] = Field(default_factory=list)
 
 
+class Reading(BaseModel):
+    """How the main requirement was understood, so a wrong reading is easy to spot."""
+
+    actor: str | None = None
+    action: str | None = None
+    object: str | None = None
+    certain: bool = False
+    note: str | None = None
+
+
 class EdgeCase(BaseModel):
     title: str
     scenario: str
@@ -152,7 +163,9 @@ class SpecAnalysisResponse(BaseModel):
     domain_note: str
     summary: str
     intent: ExtractedIntent
+    reading: Reading
     issues: list[SpecIssue] = Field(default_factory=list)
+    worth_checking: list[SpecIssue] = Field(default_factory=list)
     edge_cases: list[EdgeCase] = Field(default_factory=list)
     acceptance_tests: list[AcceptanceTest] = Field(default_factory=list)
     traceability: list[TraceItem] = Field(default_factory=list)

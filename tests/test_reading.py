@@ -13,7 +13,7 @@ def requirements(report):
     return [item.requirement.split(": ", 1)[1] for item in report.traceability]
 
 
-def tests_for(report, text):
+def linked_tests(report, text):
     by_id = {test.id: test for test in report.acceptance_tests}
     row = next(item for item in report.traceability if text in item.requirement)
     return [by_id[test_id] for test_id in row.tests]
@@ -62,7 +62,7 @@ def test_wrapped_lines_are_one_sentence():
 
 def test_given_when_then_becomes_its_own_acceptance_test():
     report = analyze_spec("Uploads", "Scenario: Big file\n  Given a member on the project page\n  When they upload a file over 10 MB\n  Then the upload is rejected with an error")
-    test = tests_for(report, "the upload is rejected")[0]
+    test = linked_tests(report, "the upload is rejected")[0]
     assert (test.given, test.when, test.then) == (
         "a member on the project page",
         "they upload a file over 10 MB",
@@ -187,12 +187,12 @@ def test_a_spec_with_only_low_issues_still_compiles():
 
 def test_acceptance_tests_use_the_spec_terms_and_limits():
     report = analyze_spec("Tickets", "Visitors can buy up to 8 tickets per event. Only organisers can cancel an event. If the card is declined, the visitor sees the reason.")
-    happy, limit = tests_for(report, "Visitors can buy")[:2]
+    happy, limit = linked_tests(report, "Visitors can buy")[:2]
     assert (happy.when, happy.then) == ("the visitor tries to buy 8 tickets per event", "the tickets are bought")
     assert "9 tickets" in limit.when
-    denied = tests_for(report, "Only organisers")[-1]
+    denied = linked_tests(report, "Only organisers")[-1]
     assert "not an organiser" in denied.given and "cancel an event" in denied.when
-    declined = tests_for(report, "card is declined")[0]
+    declined = linked_tests(report, "card is declined")[0]
     assert (declined.when, declined.then) == ("the card is declined", "the visitor sees the reason")
 
 
@@ -208,3 +208,37 @@ def test_every_test_id_is_unique_and_every_link_resolves():
     ids = [test.id for test in report.acceptance_tests]
     assert len(ids) == len(set(ids))
     assert {test_id for item in report.traceability for test_id in item.tests} <= set(ids)
+
+
+def wording(report):
+    return [f"Given {test.given}, when {test.when}, then {test.then}" for test in report.acceptance_tests]
+
+
+def test_times_in_plain_facts_reach_the_acceptance_tests():
+    report = analyze_spec("Invitations", "Admins can invite people by email. An invitation expires after 7 days. After 10 days the invitation is deleted.")
+    assert any("expires after 7 days" in text for text in wording(report)), wording(report)
+    assert any("10 days" in text and "deleted" in text for text in wording(report)), wording(report)
+
+
+def test_a_condition_stays_with_every_outcome_it_controls():
+    report = analyze_spec("Invitations", "Admins can invite people by email. If the email bounces, the invitation is marked as failed and the admin can resend it.")
+    marked = [test for test in report.acceptance_tests if "marked as failed" in test.then]
+    assert marked and all("the email bounces" in test.when for test in marked), wording(report)
+
+
+def test_a_described_denial_is_not_read_as_a_broken_rule():
+    report = analyze_spec("Refunds", "Only managers can refund an order. Other roles receive a 403 error.")
+    denial = next(test for test in report.acceptance_tests if "403" in test.then)
+    assert "breaks the rule" not in denial.given
+    assert "manager tries" not in denial.when
+
+
+def test_test_names_are_not_repeated():
+    report = analyze_spec("Invitations", "Only admins can send invitations. Admins can send at most 50 invitations per day.")
+    names = [test.name for test in report.acceptance_tests]
+    assert len(names) == len(set(names)), names
+
+
+def test_an_unmet_precondition_is_not_a_failure_path():
+    report = analyze_spec("Joining", "Admins can invite people to a project. If they don't have an account, they sign up first.")
+    assert "Failure behavior is not specified" in {issue.title for issue in report.issues}
