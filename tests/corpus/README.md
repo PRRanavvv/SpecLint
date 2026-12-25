@@ -40,3 +40,10 @@ not independent accuracy. Use a holdout set in the same format for that.
 | `shared_content`, `member_removal`, `protected_members`, `uploader_delete`, `shared_delete` | Ownership questions after deletion or removal. |
 | `reset_link`, `reset_identity`, `password_reuse`, `auto_login`, `public_link` | Account and link safety. |
 | `no_hard_rules` | Ruthless mode only: no must/cannot/only rule. |
+
+## Later batches
+
+`unseen/` holds specs written after the rules. Each batch was labelled and committed before its first run,
+and `results/unseen-N-first-run.json` is that first run. Batches 1 and 2 were then used to improve
+the rules, so they are regression tests now. Batch 3 was run once and not tuned to.
+`results/*baseline.json` is the analyzer from before this work (commit 57f3ea7) on the same specs.
