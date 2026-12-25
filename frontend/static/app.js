@@ -1,6 +1,9 @@
 const SUPPRESSIONS_STORAGE_KEY = "speclint-suppressions";
 const DECISIONS_STORAGE_KEY = "speclint-decisions";
 const RUN_HISTORY_STORAGE_KEY = "speclint-run-history";
+const WORKSPACE_STORAGE_KEY = "speclint-workspace";
+const WORKSPACE_KEY = /^[0-9a-f]{64}$/;
+let sessionWorkspaceKey = null;
 
 const state = {
   report: null,
@@ -18,6 +21,7 @@ const state = {
   analyzedSpecText: null,
   analysisRequestId: 0,
   sharedReadOnly: false,
+  ownRecords: null,
 };
 
 const API_BASE_URL = (window.SPECLINT_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
@@ -154,6 +158,7 @@ function loadSuppressions() {
 }
 
 function storeSuppressions() {
+  if (state.sharedReadOnly) return;
   try {
     window.localStorage.setItem(SUPPRESSIONS_STORAGE_KEY, JSON.stringify(state.suppressions));
   } catch {
@@ -190,6 +195,7 @@ function storeHistory() {
 }
 
 function storeDecisions() {
+  if (state.sharedReadOnly) return;
   try {
     window.localStorage.setItem(DECISIONS_STORAGE_KEY, JSON.stringify(state.decisions));
   } catch {
@@ -279,14 +285,33 @@ function severityCountsForIssues(issues = []) {
   );
 }
 
+// This browser's own part of the decision log. The key travels only in a header: never put it in a URL, a link or a log.
+function workspaceKey() {
+  try {
+    const stored = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    if (WORKSPACE_KEY.test(stored)) return stored;
+  } catch {
+    // Storage is blocked. The key below lasts until the page is closed.
+  }
+  if (!sessionWorkspaceKey) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    sessionWorkspaceKey = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  try {
+    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, sessionWorkspaceKey);
+  } catch {
+    // Same as above.
+  }
+  return sessionWorkspaceKey;
+}
+
 async function api(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
+  const headers = { "Content-Type": "application/json" };
+  if (/^\/api\/(?:analyze|decisions|suppressions)\b/.test(path)) headers["X-SpecLint-Workspace"] = workspaceKey();
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    const error = new Error(payload.detail || `Request failed: ${response.status}`);
+    const error = new Error(typeof payload.detail === "string" ? payload.detail : `Request failed: ${response.status}`);
     error.status = response.status;
     throw error;
   }
@@ -350,7 +375,7 @@ async function hydrateSuppressions(report) {
   if (!report?.spec_version_id) return;
   try {
     const records = await api(`/api/suppressions?spec_version_id=${encodeURIComponent(report.spec_version_id)}`);
-    records.forEach(applySuppressionRecord);
+    records.reverse().forEach(applySuppressionRecord); // newest last, so it wins
     storeSuppressions();
   } catch {
     // Local suppressions still work when the backend decision log is unavailable.
@@ -373,7 +398,8 @@ function escapeHtml(value) {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 function toast(message) {
@@ -393,6 +419,14 @@ function verdictLabel(verdict) {
 
 function humanize(value) {
   return String(value || "").replaceAll("_", " ");
+}
+
+function label(value) {
+  return escapeHtml(humanize(value));
+}
+
+function count(items) {
+  return Number(items?.length) || 0;
 }
 
 function severityIcon(severity) {
@@ -567,6 +601,7 @@ function focusDiagnostics() {
 }
 
 async function analyze({ recordHistory = true, focusResult = true } = {}) {
+  leaveSharedView();
   const title = els.titleInput.value.trim() || "Untitled spec";
   const specText = els.specInput.value.trim();
   if (specText.length < 20) {
@@ -911,13 +946,13 @@ function issueMarkupFor(issue, index = 0) {
         <article class="issue-item" ${issueStyle(index)}>
           <div class="issue-topline">
             <div class="tag-row">
-              <span class="severity-pill severity-${escapeHtml(issue.severity)}">${humanize(issue.severity)}</span>
+              <span class="severity-pill severity-${escapeHtml(issue.severity)}">${label(issue.severity)}</span>
               ${
                 issue.base_severity
-                  ? `<span class="tag context-tag">${humanize(issue.base_severity)} -> ${humanize(issue.severity)}</span>`
+                  ? `<span class="tag context-tag">${label(issue.base_severity)} -> ${label(issue.severity)}</span>`
                   : ""
               }
-              <span class="tag">${humanize(issue.type)}</span>
+              <span class="tag">${label(issue.type)}</span>
               ${issue.context_note ? `<span class="tag context-tag">${escapeHtml(issue.context_note)}</span>` : ""}
             </div>
             ${
@@ -1034,6 +1069,10 @@ function emptyIssueFilterCopy() {
   return "No action-required issues. Decisions, pending reviews, and accepted risks are still available in All.";
 }
 
+function ownerRow(record) {
+  return record.owner ? `<span class="issue-label">Owner</span><p>${escapeHtml(record.owner)}</p>` : "";
+}
+
 function pendingReviewMarkup(records, startIndex = 0) {
   if (!records.length) return "";
   return `
@@ -1051,13 +1090,13 @@ function pendingReviewMarkup(records, startIndex = 0) {
             <article class="issue-item pending-review" ${issueStyle(startIndex + index)}>
               <div class="issue-topline">
                 <div class="tag-row">
-                  <span class="severity-pill severity-${escapeHtml(issue.severity)}">${humanize(issue.severity)}</span>
+                  <span class="severity-pill severity-${escapeHtml(issue.severity)}">${label(issue.severity)}</span>
                   ${
                     issue.base_severity
-                      ? `<span class="tag context-tag">${humanize(issue.base_severity)} -> ${humanize(issue.severity)}</span>`
+                      ? `<span class="tag context-tag">${label(issue.base_severity)} -> ${label(issue.severity)}</span>`
                       : ""
                   }
-                  <span class="tag">${humanize(issue.type)}</span>
+                  <span class="tag">${label(issue.type)}</span>
                   <span class="tag">Needs review</span>
                   <span class="tag">${kind === "decision" ? "Decision" : "Accepted risk"}</span>
                 </div>
@@ -1074,8 +1113,7 @@ function pendingReviewMarkup(records, startIndex = 0) {
               </div>
               <h3>${escapeHtml(issue.title)}</h3>
               <div class="issue-grid">
-                <span class="issue-label">Owner</span>
-                <p>${escapeHtml(record.owner)}</p>
+                ${ownerRow(record)}
                 <span class="issue-label">Previous call</span>
                 <p>${escapeHtml(kind === "decision" ? record.decisionNote : record.reason)}</p>
                 <span class="issue-label">Current evidence</span>
@@ -1106,13 +1144,13 @@ function acceptedRiskMarkup(records, startIndex = 0) {
             <article class="issue-item accepted-risk" ${issueStyle(startIndex + index)}>
               <div class="issue-topline">
                 <div class="tag-row">
-                  <span class="severity-pill severity-${escapeHtml(issue.severity)}">${humanize(issue.severity)}</span>
+                  <span class="severity-pill severity-${escapeHtml(issue.severity)}">${label(issue.severity)}</span>
                   ${
                     issue.base_severity
-                      ? `<span class="tag context-tag">${humanize(issue.base_severity)} -> ${humanize(issue.severity)}</span>`
+                      ? `<span class="tag context-tag">${label(issue.base_severity)} -> ${label(issue.severity)}</span>`
                       : ""
                   }
-                  <span class="tag">${humanize(issue.type)}</span>
+                  <span class="tag">${label(issue.type)}</span>
                   <span class="tag">Accepted risk</span>
                 </div>
                 ${
@@ -1123,8 +1161,7 @@ function acceptedRiskMarkup(records, startIndex = 0) {
               </div>
               <h3>${escapeHtml(issue.title)}</h3>
               <div class="issue-grid">
-                <span class="issue-label">Owner</span>
-                <p>${escapeHtml(suppression.owner)}</p>
+                ${ownerRow(suppression)}
                 <span class="issue-label">Expires</span>
                 <p>${escapeHtml(formatDate(suppression.expiresAt))}</p>
                 <span class="issue-label">Reason</span>
@@ -1155,20 +1192,19 @@ function decisionMarkup(records, startIndex = 0) {
             <article class="issue-item decided-issue" ${issueStyle(startIndex + index)}>
               <div class="issue-topline">
                 <div class="tag-row">
-                  <span class="severity-pill severity-${escapeHtml(issue.severity)}">${humanize(issue.severity)}</span>
+                  <span class="severity-pill severity-${escapeHtml(issue.severity)}">${label(issue.severity)}</span>
                   ${
                     issue.base_severity
-                      ? `<span class="tag context-tag">${humanize(issue.base_severity)} -> ${humanize(issue.severity)}</span>`
+                      ? `<span class="tag context-tag">${label(issue.base_severity)} -> ${label(issue.severity)}</span>`
                       : ""
                   }
-                  <span class="tag">${humanize(issue.type)}</span>
+                  <span class="tag">${label(issue.type)}</span>
                   <span class="tag">Decided</span>
                 </div>
               </div>
               <h3>${escapeHtml(issue.title)}</h3>
               <div class="issue-grid">
-                <span class="issue-label">Owner</span>
-                <p>${escapeHtml(decision.owner)}</p>
+                ${ownerRow(decision)}
                 <span class="issue-label">Decision</span>
                 <p>${escapeHtml(decision.decisionNote)}</p>
                 <span class="issue-label">Evidence</span>
@@ -1218,8 +1254,8 @@ function renderTests(tests) {
           <p><strong>When</strong> ${escapeHtml(test.when)}</p>
           <p><strong>Then</strong> ${escapeHtml(test.then)}</p>
           ${
-            test.covers_issue_ids.length
-              ? `<div class="tag-row"><span class="tag">Covers ${test.covers_issue_ids.length} lint issue${test.covers_issue_ids.length === 1 ? "" : "s"}</span></div>`
+            count(test.covers_issue_ids)
+              ? `<div class="tag-row"><span class="tag">Covers ${count(test.covers_issue_ids)} lint issue${count(test.covers_issue_ids) === 1 ? "" : "s"}</span></div>`
               : ""
           }
         </article>
@@ -1240,7 +1276,7 @@ function renderTrace(items) {
       (item) => `
         <article class="trace-item">
           <h3>${escapeHtml(item.requirement)}</h3>
-          <p><strong>Suggested tests:</strong> ${item.tests.length}</p>
+          <p><strong>Suggested tests:</strong> ${count(item.tests)}</p>
           <p><strong>Open questions:</strong> ${escapeHtml(item.open_questions.join(" | ") || "none")}</p>
         </article>
       `,
@@ -1346,7 +1382,7 @@ function renderHistory() {
           <span>${escapeHtml(run.at || "saved")}</span>
           <strong>${escapeHtml(run.score ?? "--")}/100</strong>
           <small>${escapeHtml(run.title || "Untitled spec")}</small>
-          <small>${run.issueCount || 0} blocker${run.issueCount === 1 ? "" : "s"}</small>
+          <small>${Number(run.issueCount) || 0} blocker${run.issueCount === 1 ? "" : "s"}</small>
           ${deltaMarkup}
         </button>
       `;
@@ -1380,6 +1416,7 @@ function restoreHistoryRun(index) {
 }
 
 function resetWorkspace({ focus = true } = {}) {
+  leaveSharedView();
   state.report = null;
   state.sourceSpecText = null;
   state.preserveSourceForNextRun = false;
@@ -1587,8 +1624,11 @@ async function restoreIssue(issueId) {
         }),
       });
     } catch (error) {
-      toast(error.message || "Could not reopen this warning.");
-      return;
+      // 404: the server restarted without this record, so only this browser's copy is left to reopen.
+      if (error.status !== 404) {
+        toast(error.message || "Could not reopen this warning.");
+        return;
+      }
     }
   }
   delete state.suppressions[issueId];
@@ -1599,39 +1639,33 @@ async function restoreIssue(issueId) {
 
 async function reconfirmReview(kind, issueId) {
   if (readOnlyBlocked()) return;
-  const record = kind === "decision" ? state.decisions[issueId] : state.suppressions[issueId];
+  const isDecision = kind === "decision";
+  const records = isDecision ? state.decisions : state.suppressions;
+  const record = records[issueId];
   if (!record) return;
-  if (kind === "decision") {
-    if (record.decisionId) {
-      const remoteRecord = await api(`/api/decisions/${encodeURIComponent(record.decisionId)}/reconfirm`, {
+  const recordId = isDecision ? record.decisionId : record.suppressionId;
+  let onServer = false;
+  if (recordId) {
+    try {
+      const remoteRecord = await api(`/api/${isDecision ? "decisions" : "suppressions"}/${encodeURIComponent(recordId)}/reconfirm`, {
         method: "PATCH",
         body: JSON.stringify({
           reviewed_by: record.owner || "Unknown",
           review_note: "Reconfirmed from the SpecLint report.",
         }),
       });
-      applyDecisionRecord(remoteRecord);
-    } else {
-      state.decisions[issueId] = { ...record, status: "decided" };
+      (isDecision ? applyDecisionRecord : applySuppressionRecord)(remoteRecord);
+      onServer = true;
+    } catch (error) {
+      if (error.status !== 404) throw error;
     }
-    storeDecisions();
-  } else {
-    if (record.suppressionId) {
-      const remoteRecord = await api(`/api/suppressions/${encodeURIComponent(record.suppressionId)}/reconfirm`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          reviewed_by: record.owner || "Unknown",
-          review_note: "Reconfirmed from the SpecLint report.",
-        }),
-      });
-      applySuppressionRecord(remoteRecord);
-    } else {
-      state.suppressions[issueId] = { ...record, status: "active" };
-    }
-    storeSuppressions();
   }
+  if (!onServer) {
+    records[issueId] = { ...record, decisionId: null, suppressionId: null, status: isDecision ? "decided" : "active" };
+  }
+  (isDecision ? storeDecisions : storeSuppressions)();
   renderReport();
-  toast("Review reconfirmed.");
+  toast(onServer ? "Review reconfirmed." : "Reconfirmed in this browser.");
 }
 
 async function reopenReview(kind, issueId) {
@@ -1657,8 +1691,10 @@ async function reopenDecision(issueId) {
         }),
       });
     } catch (error) {
-      toast(error.message || "Could not reopen this decision.");
-      return;
+      if (error.status !== 404) {
+        toast(error.message || "Could not reopen this decision.");
+        return;
+      }
     }
   }
   delete state.decisions[issueId];
@@ -1682,6 +1718,10 @@ function useRewrite({ rerun = false } = {}) {
   if (rerun) analyze().catch((error) => toast(error.message));
 }
 
+function byOwner(record) {
+  return record.owner ? ` by ${record.owner}` : "";
+}
+
 function reportMarkdown() {
   const report = state.report;
   if (!report) return "";
@@ -1691,19 +1731,19 @@ function reportMarkdown() {
   const acceptedRisks = acceptedRiskRecords(report.issues)
     .map(
       ({ issue, suppression }) =>
-        `- [${issue.severity}] ${issue.title}: accepted by ${suppression.owner} until ${suppression.expiresAt}. Reason: ${suppression.reason}`,
+        `- [${issue.severity}] ${issue.title}: accepted${byOwner(suppression)} until ${suppression.expiresAt}. Reason: ${suppression.reason}`,
     )
     .join("\n");
   const decisions = decisionRecords(report.issues)
     .map(
       ({ issue, decision }) =>
-        `- [${issue.severity}] ${issue.title}: decided by ${decision.owner}. Decision: ${decision.decisionNote}`,
+        `- [${issue.severity}] ${issue.title}: decided${byOwner(decision)}. Decision: ${decision.decisionNote}`,
     )
     .join("\n");
   const pendingReviews = pendingReviewRecords(report.issues)
     .map(
       ({ issue, kind, record }) =>
-        `- [${issue.severity}] ${issue.title}: ${kind === "decision" ? "decision" : "accepted risk"} needs review by ${record.owner}.`,
+        `- [${issue.severity}] ${issue.title}: ${kind === "decision" ? "decision" : "accepted risk"} needs review${byOwner(record)}.`,
     )
     .join("\n");
   const tests = report.acceptance_tests
@@ -1735,25 +1775,30 @@ async function copyShareLink() {
     strictness: els.strictnessSelect.value,
     domain: els.domainSelect.value,
     riskOverlays: selectedRiskOverlays(),
-    ...(hasReport
-      ? {
-          report: state.report,
-          suppressions: state.suppressions,
-          decisions: state.decisions,
-          sharedAt: new Date().toISOString(),
-        }
-      : {}),
+    ...(hasReport ? sharedReport() : {}),
   };
-  const hashKey = hasReport ? "analysis" : "spec";
-  const hash = encodeHashPayload(payload);
-  const url = `${location.origin}${location.pathname}#${hashKey}=${hash}`;
-  history.replaceState(null, "", `#${hashKey}=${hash}`);
+  const address = `#${hasReport ? "analysis" : "spec"}=${encodeHashPayload(payload)}`;
   try {
-    await navigator.clipboard.writeText(url);
-    toast(hasReport ? "Read-only analysis link copied." : "Draft share link copied.");
+    await navigator.clipboard.writeText(`${location.origin}${location.pathname}${address}`);
+    toast(hasReport ? "Read-only link copied. It includes the spec and your decisions, without names." : "Draft share link copied.");
   } catch {
+    history.replaceState(null, "", address);
     toast(hasReport ? "Read-only analysis link is in the address bar." : "Draft share link is in the address bar.");
   }
+}
+
+// Only what the reader of this one report needs: no names, no record IDs, nothing from other specs.
+function sharedReport() {
+  const { spec_version_id: _, ...report } = state.report;
+  const suppressions = {};
+  const decisions = {};
+  for (const { id } of report.issues) {
+    const suppression = activeSuppression(id) || pendingSuppression(id);
+    const decision = activeDecision(id) || pendingDecision(id);
+    if (suppression) suppressions[id] = { reason: suppression.reason, expiresAt: suppression.expiresAt, status: suppression.status || "active" };
+    if (decision) decisions[id] = { decisionNote: decision.decisionNote, status: decision.status || "decided" };
+  }
+  return { report, suppressions, decisions, sharedAt: new Date().toISOString() };
 }
 
 function encodeHashPayload(payload) {
@@ -1777,46 +1822,125 @@ function decodeHashPayload(value) {
   }
 }
 
+// Anyone can write a link, so nothing in it is trusted: keep only known fields, with the types the page expects.
+const asText = (value, limit = 13000) => (typeof value === "string" ? value.slice(0, limit) : "");
+const asNumber = (value) => (Number.isFinite(value) ? value : 0);
+const asList = (value) => (Array.isArray(value) ? value.slice(0, 500) : []);
+const asTexts = (value) => asList(value).filter((item) => typeof item === "string");
+const asObjects = (value) => asList(value).filter((item) => item && typeof item === "object");
+const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+const pickTexts = (item, names) => Object.fromEntries(names.map((name) => [name, asText(item[name])]));
+
+const SEVERITIES = ["critical", "high", "medium", "low"];
+const VERDICTS = ["compiles", "compiles_with_warnings", "does_not_compile"];
+const DOMAINS = ["general", "fintech", "health", "ecommerce", "internal_tooling"];
+const ISSUE_ID = /^issue_[0-9a-f]{10}$/;
+
+function cleanReport(report) {
+  if (!report || !Array.isArray(report.issues) || !Number.isFinite(report.score) || !VERDICTS.includes(report.verdict)) return null;
+  const breakdown = report.score_breakdown || {};
+  const intent = report.intent || {};
+  return {
+    ...pickTexts(report, ["title", "summary", "rewritten_spec"]),
+    score: Math.max(0, Math.min(100, Math.round(report.score))),
+    verdict: report.verdict,
+    issues: asObjects(report.issues)
+      .filter((issue) => ISSUE_ID.test(issue.id))
+      .map((issue) => ({
+        ...pickTexts(issue, ["id", "type", "title", "evidence", "why_it_matters", "suggestion", "test_prompt", "context_note"]),
+        severity: oneOf(issue.severity, SEVERITIES, "medium"),
+        base_severity: oneOf(issue.base_severity, SEVERITIES, null),
+      })),
+    score_breakdown: {
+      explanation: asText(breakdown.explanation),
+      strictness_multiplier: asNumber(breakdown.strictness_multiplier),
+      weights: Object.fromEntries(SEVERITIES.map((severity) => [severity, asNumber(breakdown.weights?.[severity])])),
+      penalties: asObjects(breakdown.penalties).map((item) => ({
+        severity: oneOf(item.severity, SEVERITIES, "medium"),
+        count: asNumber(item.count),
+        weight: asNumber(item.weight),
+      })),
+    },
+    intent: Object.fromEntries(["actors", "entities", "actions", "states", "explicit_rules"].map((name) => [name, asTexts(intent[name])])),
+    category_docs: asObjects(report.category_docs).map((item) => pickTexts(item, ["label", "checks_for"])),
+    acceptance_tests: asObjects(report.acceptance_tests).map((test) => ({
+      ...pickTexts(test, ["name", "given", "when", "then"]),
+      covers_issue_ids: asTexts(test.covers_issue_ids),
+    })),
+    traceability: asObjects(report.traceability).map((item) => ({
+      requirement: asText(item.requirement),
+      tests: asTexts(item.tests),
+      open_questions: asTexts(item.open_questions),
+    })),
+  };
+}
+
+function cleanRecords(records, issues, statuses) {
+  const clean = {};
+  for (const { id } of issues) {
+    const record = records && Object.hasOwn(records, id) ? records[id] : null;
+    if (!record || typeof record !== "object") continue;
+    clean[id] = {
+      ...pickTexts(record, ["owner", "reason", "decisionNote"]),
+      expiresAt: /^\d{4}-\d{2}-\d{2}$/.test(record.expiresAt) ? record.expiresAt : "",
+      status: oneOf(record.status, statuses, statuses[0]),
+    };
+  }
+  return clean;
+}
+
 function applySharedControls(payload) {
-  els.titleInput.value = payload.title || "Untitled spec";
-  els.specInput.value = payload.spec || "";
-  state.sourceSpecText = payload.spec || null;
-  els.strictnessSelect.value = payload.strictness || "balanced";
-  els.domainSelect.value = payload.domain || "general";
-  setRiskOverlays(payload.riskOverlays || payload.risk_overlays || []);
+  els.titleInput.value = asText(payload.title, 140) || "Untitled spec";
+  els.specInput.value = asText(payload.spec);
+  state.sourceSpecText = els.specInput.value || null;
+  els.strictnessSelect.value = oneOf(payload.strictness, Object.keys(strictnessCopy), "balanced");
+  els.domainSelect.value = oneOf(payload.domain, DOMAINS, "general");
+  setRiskOverlays(asTexts(payload.riskOverlays));
   els.strictnessHelp.textContent = currentModeCopy();
 }
 
 function enterSharedReadOnlyView(payload) {
-  if (!payload?.report) return false;
+  const report = cleanReport(payload?.report);
+  if (!report) return false;
+  state.ownRecords ??= { suppressions: state.suppressions, decisions: state.decisions };
   state.sharedReadOnly = true;
-  state.report = payload.report;
-  state.suppressions = payload.suppressions && typeof payload.suppressions === "object" ? payload.suppressions : {};
-  state.decisions = payload.decisions && typeof payload.decisions === "object" ? payload.decisions : {};
-  state.analyzedSpecText = payload.spec || "";
+  state.report = report;
+  state.suppressions = cleanRecords(payload.suppressions, report.issues, ["active", "pending_review"]);
+  state.decisions = cleanRecords(payload.decisions, report.issues, ["decided", "pending_review"]);
   applySharedControls(payload);
+  state.analyzedSpecText = currentSpecText();
   document.body.classList.add("is-shared-view");
   renderReport();
   updateWorkflowUi();
   return true;
 }
 
+// Starting other work gives visitors their own records back; the ones from the link are dropped.
+function leaveSharedView() {
+  if (!state.sharedReadOnly) return;
+  state.sharedReadOnly = false;
+  state.suppressions = state.ownRecords.suppressions;
+  state.decisions = state.ownRecords.decisions;
+  state.ownRecords = null;
+  document.body.classList.remove("is-shared-view");
+  history.replaceState(null, "", location.pathname);
+}
+
 function loadFromHash() {
-  if (location.hash.startsWith("#analysis=")) {
-    try {
-      return enterSharedReadOnlyView(decodeHashPayload(location.hash.slice(10))) ? "analysis" : false;
-    } catch {
-      return false;
-    }
-  }
-  if (!location.hash.startsWith("#spec=")) return false;
+  const [, kind, value] = location.hash.match(/^#(analysis|spec)=(.*)$/) || [];
+  if (!kind) return false;
   try {
-    const payload = decodeHashPayload(location.hash.slice(6));
-    applySharedControls(payload);
-    return payload.spec ? "spec" : false;
+    const payload = decodeHashPayload(value);
+    if (kind === "analysis" && enterSharedReadOnlyView(payload)) return kind;
+    if (kind === "spec" && asText(payload.spec)) {
+      applySharedControls(payload);
+      return kind;
+    }
   } catch {
-    return false;
+    // Not a link this page made.
   }
+  toast("This share link is damaged, so the example is shown instead.");
+  return false;
 }
 
 els.specForm.addEventListener("submit", (event) => {
