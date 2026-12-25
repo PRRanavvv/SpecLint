@@ -82,7 +82,8 @@ def asks_for(rule: str, question: str, gaps: tuple[str, ...], quotes: list[str],
     own = question[:1].lower() + question[1:]
     first = _short_quote(quotes[0]) if quotes else ""
     if rule == "vague":
-        return [Ask(f'"{words}" in "{first}"', "a limit, a time or a result someone can check", "measure")]
+        shared = asks_for("reset_link", question, gaps, quotes) if gaps else []  # one gap, one question
+        return [*shared, *([Ask(f'"{words}" in "{first}"', "a limit, a time or a result someone can check", "measure")] if words else [])]
     if rule == "file_types":
         return [Ask(f'"{words}" in "{first}"', "the exact file types", "list")]
     if rule == "pronoun":

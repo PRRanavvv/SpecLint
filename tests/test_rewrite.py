@@ -386,3 +386,27 @@ def test_a_typed_marker_never_answers_a_question(marker):
     before = analyze(RESET, "Password reset")
     after = analyze(fill(before.rewritten_spec, lambda *_: marker), "Password reset")
     assert (after.score, found(after)) == (before.score, found(before))
+
+
+# One gap, one question
+
+
+@pytest.mark.parametrize("vague", ["The link should expire after some time.", "The link expires soon.", "Reset links are only valid for a while."])
+def test_a_vague_link_expiry_is_asked_about_once(vague):
+    before = analyze(f"Users can request a password reset link by email. {vague}", "Password reset")
+    assert sum("expir" in line.lower() or "some time" in line or "soon" in line for line in before.rewritten_spec.split("## Decisions")[1].splitlines()) == 1
+    assert "- Link expiry: [Decide: link expiry time]" in before.rewritten_spec
+    answered = analyze(before.rewritten_spec.replace("[Decide: link expiry time]", "30 minutes"), "Password reset")
+    assert "Unverifiable language needs a measurable target" not in {issue.title for issue in answered.issues}
+    assert "Link expiry: [Decide" not in answered.rewritten_spec
+
+
+def test_other_vague_words_in_the_same_sentence_are_still_asked_about():
+    rewrite = analyze("Users can request a password reset link by email. The link should be simple and expire after some time.").rewritten_spec
+    assert '- "simple" in "The link should be simple and expire after some time": [Decide: ' in rewrite
+    assert "- Link expiry: [Decide: link expiry time]" in rewrite
+
+
+def test_a_vague_expiry_outside_a_password_reset_keeps_its_own_question():
+    rewrite = analyze("Hosts can invite guests by email. Invitations expire after some time.").rewritten_spec
+    assert '- "some time" in "Invitations expire after some time": [Decide: ' in rewrite

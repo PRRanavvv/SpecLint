@@ -172,13 +172,28 @@ def _vague(spec: Spec) -> Iterator[Finding]:
         if not found:
             continue
         words = list(dict.fromkeys(word for _, word in sorted(found)))
+        gaps: tuple[str, ...] = ()
+        if sure and (when := _vague_expiry(spec, statement, words)):
+            words = [word for word in words if word not in when]
+            if spec.says(EXPIRY):  # another sentence gives the exact time
+                if not words:
+                    continue
+            else:
+                gaps = ("expiry",)
         yield Finding(
             "vague", IssueType.unverifiable_claim, Severity.medium, "Unverifiable language needs a measurable target", (statement.index,),
-            f"{_join([repr(word) for word in words])} cannot be tested without a number or something a person can observe.",
+            f"{_join([repr(word) for word in [*words, *(when if gaps else [])]])} cannot be tested without a number or something a person can observe.",
             "Replace the wording with a limit, a time or a result that can be checked.",
-            f"What exactly would count as {_join(words[:2], 'and')} here?" if sure else f"Is {words[0]!r} a requirement here, or just a description?",
-            sure=sure, words=", ".join(words),
+            "When does a reset link stop working?" if gaps and not words else f"What exactly would count as {_join(words[:2], 'and')} here?" if sure else f"Is {words[0]!r} a requirement here, or just a description?",
+            sure=sure, gaps=gaps, words=", ".join(words),
         )
+
+
+def _vague_expiry(spec: Spec, statement: Statement, words: list[str]) -> list[str]:
+    """"The link should expire after some time" leaves one gap, and the reset link rule already asks about it."""
+    if not re.search(r"\bexpir|\bvalid\b|\bstops? working\b", statement.stated, re.I) or not spec.says(RESET_FLOW) or not spec.says(r"\b(?:link|token)\b"):
+        return []
+    return [word for word in words if word in {"some time", "a while", "soon", "eventually", "quickly", "promptly"}]
 
 
 def _pronoun(spec: Spec) -> Iterator[Finding]:
