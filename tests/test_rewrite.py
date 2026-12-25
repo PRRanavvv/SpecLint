@@ -329,3 +329,12 @@ def test_the_last_note_before_a_list_is_not_a_heading():
 ])
 def test_a_placeholder_outside_the_requirements_still_counts(spec):
     assert [issue.title for issue in analyze(spec).issues] == ["An open question is still unanswered"]
+
+
+def test_new_questions_join_an_existing_decisions_section():
+    spec = "Editors can publish an article.\n\n## Decisions\n- Launch market: Norway first.\n\n## Contacts\nAsk the web team."
+    rewrite = analyze(spec).rewritten_spec
+    before, after = rewrite.split("- If it fails: [Decide: ")
+    assert before == "Editors can publish an article.\n\n## Decisions\n- Launch market: Norway first.\n"
+    assert after.endswith("\n\n## Contacts\nAsk the web team.")
+    assert analyze(rewrite).rewritten_spec == rewrite

@@ -130,3 +130,12 @@ def test_people_described_by_what_they_did_are_not_outsiders():
 
 def test_a_story_is_retold_about_the_person():
     assert _tests("As a coach, I want to invite my players by email.")[0][1] == "the coach invites their players by email"
+
+
+@pytest.mark.parametrize(("text", "outcome"), [
+    ("Members can order a book. If the order is late, email a voucher.", "the voucher is emailed"),
+    ("Members can order a book. When the order ships, send the tracking codes by text message.", "the tracking codes are sent by text message"),
+    ("Members can order a book. When the order ships, the shop sends a voucher.", "the shop sends a voucher"),
+])
+def test_an_instruction_becomes_a_result(text, outcome):
+    assert outcome in [then for *_, then in _tests(text)]

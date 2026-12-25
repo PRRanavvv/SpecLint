@@ -464,7 +464,11 @@ def _trigger(condition: str) -> str:
 
 def _outcome(clause: Clause) -> str:
     text = clause.text
-    if clause.actors and not clause.actors[0].person and not clause.actors[0].plural and clause.is_action and not clause.negative:
+    instruction = clause.object and not clause.subject and not clause.passive and text.lower().startswith(f"{clause.verb} ")
+    if instruction and not clause.negative and not clause.object.pronoun and clause.verb.split()[0] not in NO_PASSIVE:
+        many = _many(clause.object)  # "send a reset link" -> "the reset link is sent"
+        text = f"{_thing(clause, many=many)} {'are' if many else 'is'} {participle(clause.verb)} {_tail(clause)}".strip()
+    elif clause.actors and not clause.actors[0].person and not clause.actors[0].plural and clause.is_action and not clause.negative:
         text = re.sub(r"^(.*?)\bshall (?!not\b|be\b)(\w+)", lambda match: f"{match.group(1)}{present(match.group(2))}", text, count=1)
     return f"{text} {_split_condition(clause.condition)[1]}".strip()
 

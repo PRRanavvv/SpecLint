@@ -56,3 +56,9 @@ Each batch was labelled and committed before its first run, and `results/unseen-
 that first run. All three have since been used to improve the rules, so they are regression tests now
 and say nothing about unseen specs. `results/unseen-N-baseline.json` and `results/baseline.json` are
 the analyzer from before this work (commit 57f3ea7) on the same specs.
+
+`results/phase-1.json` covers the first 68 specs after the rule fixes. `results/phase-2.json` covers all
+136 after the batches were folded in.
+
+`tests/test_rewrite.py` also runs every spec here through the rewrite: same score and issues, every
+original word kept, nothing added but open questions, and no change when a rewrite is rewritten.
