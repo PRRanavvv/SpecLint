@@ -201,7 +201,7 @@ def test_a_crafted_link_cannot_inject_html():
             records = {ISSUE["id"]: {**record_, "status": status}, "__proto__": record_, ATTACK: record_}
             payloads.append({"version": 1, "title": ATTACK, "spec": ATTACK, "strictness": ATTACK, "domain": ATTACK, "riskOverlays": [ATTACK], "report": report, "suppressions": records, "decisions": records})
     links = [shared(payload) for payload in payloads]
-    steps = f"for (const link of {json.dumps(links)}) for (const filter of ['all', 'action', 'review', 'accepted']) for (const view of ['formatted', 'diff']) {{ location.hash = link; state.issueFilter = filter; state.rewriteView = view; loadFromHash(); }} out.html = [...new Set(written)];"
+    steps = f"for (const link of {json.dumps(links)}) for (const filter of ['all', 'action', 'decided', 'accepted']) for (const view of ['formatted', 'diff']) {{ location.hash = link; state.issueFilter = filter; state.rewriteView = view; loadFromHash(); }} out.html = [...new Set(written)];"
     html = run(steps)["html"]
     assert len(html) > 20
     for text in html:

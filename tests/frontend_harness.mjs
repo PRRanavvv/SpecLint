@@ -12,7 +12,8 @@ function element(name) {
   const own = {
     name, value: "", textContent: "", className: "", dataset: {}, style: { setProperty() {} }, checked: false,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {}, removeAttribute() {}, addEventListener() {}, focus() {}, scrollIntoView() {}, closest: () => null, click() {},
+    setAttribute() {}, removeAttribute() {}, addEventListener() {}, focus() {}, scrollIntoView() {}, closest: () => null, click() {}, querySelector: () => null, getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
+    setSelectionRange(start, end) { own.selected = own.value.slice(start, end); },
   };
   return new Proxy(own, {
     set(target, key, value) {
@@ -37,7 +38,8 @@ async function fetch(url, options = {}) {
   requests.push({ url, method, headers: { ...options.headers }, body: options.body ?? null });
   const path = url.split("?")[0];
   const match = Object.keys(replies).find((pattern) => new RegExp(`^${pattern}$`).test(`${method} ${path}`));
-  const { status = 200, body = [] } = match ? replies[match] : {};
+  const { status = 200, body = [], offline = false } = match ? replies[match] : {};
+  if (offline) throw new TypeError("Failed to fetch");
   return { ok: status < 400, status, json: async () => structuredClone(body) };
 }
 
@@ -49,7 +51,7 @@ const context = vm.createContext({
   history: { replaceState: (_, __, address) => addresses.push(address) },
   navigator: { clipboard: { writeText: async (text) => copied.push(text) } },
   FormData: class { constructor(form) { this.form = form; } get(name) { return this.form[name]; } },
-  out: {}, requests, copied, written, addresses, stored, find,
+  out: {}, replies, requests, copied, written, addresses, stored, find,
 });
 for (const name of ["strictnessSelect", "domainSelect"]) find(`#${name}`).value = name === "strictnessSelect" ? "balanced" : "general";
 vm.runInContext(readFileSync(new URL("../frontend/static/app.js", import.meta.url), "utf8"), context);
