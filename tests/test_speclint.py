@@ -2,7 +2,8 @@
 
 Two of them were changed in commit 363c2d0 (Phase 1) because they required wrong wording: the password
 reset test expected the object "password reset token" for a spec that says "reset link", and the vague
-spec test expected the filler "Primary object: unspecified."
+spec test expected the filler "Primary object: unspecified." The three decision log tests and
+the storage outage test have sent a workspace key since Phase 3, because nothing is saved without one.
 """
 
 from datetime import date, timedelta
@@ -21,6 +22,8 @@ os.environ["SPECLINT_DB_PATH"] = test_db.name
 from backend.app.analyzer import SpecInputError, analyze_spec
 from backend.app.main import app
 from backend.app.models import ProjectDomain, RiskOverlay, Strictness
+
+WORKSPACE = {"X-SpecLint-Workspace": "0123456789abcdef" * 4}
 
 
 class SpecLintTests(unittest.TestCase):
@@ -58,7 +61,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertTrue(payload["rewritten_spec"])
 
     def test_api_analysis_survives_storage_outage(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         with patch("backend.app.main.save_spec_version", side_effect=sqlite3.OperationalError("disk I/O error")):
             response = client.post(
                 "/api/analyze",
@@ -117,7 +120,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertEqual(softened_issue.context_note, "Softened for internal tooling domain.")
 
     def test_suppression_decision_log_can_accept_and_reopen_risk(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         analysis = client.post(
             "/api/analyze",
             json={
@@ -177,7 +180,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertEqual(reopened.json()["reopened_reason"], "Workspace ownership rules changed.")
 
     def test_requirement_decisions_can_be_logged_and_exported(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         analysis = client.post(
             "/api/analyze",
             json={
@@ -230,7 +233,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertIn("SpecLint Requirements Decisions", exported.text)
 
     def test_evidence_hash_review_carries_decisions_across_spec_versions(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         title = "Reviewable workspace removal"
         base_spec = (
             "Admins can remove members from a workspace. "

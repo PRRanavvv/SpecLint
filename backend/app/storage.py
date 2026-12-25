@@ -1,12 +1,20 @@
+"""Decisions and accepted risks, kept per workspace.
+
+A workspace is one browser. Its key is hashed on arrival, and every query below names the hash,
+so a record that belongs to someone else, or to nobody, looks like a record that does not exist.
+"""
+
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
 import sqlite3
+import time
 from uuid import uuid4
 
 from .models import (
@@ -14,10 +22,11 @@ from .models import (
     DecisionRecord,
     DecisionStatus,
     ProjectDomain,
+    ReviewResolutionRequest,
     RiskOverlay,
     SpecAnalysisResponse,
+    SpecIssue,
     Strictness,
-    ReviewResolutionRequest,
     SuppressionCreateRequest,
     SuppressionRecord,
     SuppressionReopenRequest,
@@ -28,592 +37,311 @@ from .text_utils import compact_quote, stable_id
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB_PATH = ROOT / "backend" / "data" / "speclint.sqlite3"
+SCHEMA_PATH = ROOT / "schema.sql"
+SCHEMA_VERSION = 1
+
+RETENTION_DAYS = 30
+_CLEAN_UP_EVERY = 3600  # seconds
+_cleaned: dict[str, float] = {}
+
+WORKSPACE_KEY = re.compile(r"[0-9a-f]{64}")
+
+
+def workspace_hash(key: str | None) -> str | None:
+    """The only form of the key that is ever stored. None when the key is missing or malformed."""
+    return _hash_text(key) if key and WORKSPACE_KEY.fullmatch(key) else None
+
+
+# The database
 
 
 def _database_path() -> Path:
     return Path(os.getenv("SPECLINT_DB_PATH", DEFAULT_DB_PATH))
 
 
-def _connect() -> sqlite3.Connection:
+@contextmanager
+def _database(*, write: bool = False) -> Iterator[sqlite3.Connection]:
     path = _database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path)
-    connection.row_factory = sqlite3.Row
-    _ensure_schema(connection)
-    return connection
+    connection = sqlite3.connect(path, isolation_level=None)
+    try:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA secure_delete = ON")  # overwrite deleted rows, not just unlink them
+        _upgrade(connection)
+        if time.monotonic() - _cleaned.get(str(path), float("-inf")) > _CLEAN_UP_EVERY:
+            _delete_old_records(connection)
+            _cleaned[str(path)] = time.monotonic()
+        if write:
+            with _transaction(connection):
+                yield connection
+        else:
+            yield connection
+    finally:
+        connection.close()
 
 
-def _ensure_schema(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS spec_versions (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            spec_text TEXT NOT NULL,
-            spec_hash TEXT NOT NULL,
-            strictness TEXT NOT NULL,
-            domain TEXT NOT NULL DEFAULT 'general',
-            risk_overlays_json TEXT NOT NULL DEFAULT '[]',
-            score INTEGER NOT NULL,
-            verdict TEXT NOT NULL,
-            issues_json TEXT NOT NULL,
-            acceptance_tests_json TEXT NOT NULL,
-            rewritten_spec TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-
-        CREATE INDEX IF NOT EXISTS spec_versions_created_at_idx
-            ON spec_versions (created_at DESC);
-
-        CREATE TABLE IF NOT EXISTS suppressions (
-            id TEXT PRIMARY KEY,
-            spec_version_id TEXT NOT NULL,
-            issue_id TEXT NOT NULL,
-            issue_type TEXT NOT NULL,
-            severity TEXT NOT NULL,
-            issue_title TEXT NOT NULL,
-            evidence_snapshot TEXT NOT NULL,
-            evidence_hash TEXT NOT NULL,
-            raw_evidence_hash TEXT,
-            normalized_evidence_hash TEXT,
-            owner TEXT NOT NULL,
-            reason TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'active',
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            reopened_by TEXT,
-            reopened_at TEXT,
-            reopened_reason TEXT
-        );
-
-        CREATE INDEX IF NOT EXISTS suppressions_spec_version_idx
-            ON suppressions (spec_version_id, status, expires_at);
-
-        CREATE INDEX IF NOT EXISTS suppressions_issue_idx
-            ON suppressions (issue_id);
-
-        CREATE UNIQUE INDEX IF NOT EXISTS suppressions_one_active_idx
-            ON suppressions (spec_version_id, issue_id)
-            WHERE status = 'active';
-
-        CREATE TABLE IF NOT EXISTS decisions (
-            id TEXT PRIMARY KEY,
-            spec_version_id TEXT NOT NULL,
-            issue_id TEXT NOT NULL,
-            issue_type TEXT NOT NULL,
-            severity TEXT NOT NULL,
-            issue_title TEXT NOT NULL,
-            evidence_snapshot TEXT NOT NULL,
-            evidence_hash TEXT NOT NULL,
-            raw_evidence_hash TEXT,
-            normalized_evidence_hash TEXT,
-            owner TEXT NOT NULL,
-            decision_note TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'decided',
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            reopened_by TEXT,
-            reopened_at TEXT,
-            reopened_reason TEXT
-        );
-
-        CREATE INDEX IF NOT EXISTS decisions_spec_version_idx
-            ON decisions (spec_version_id, created_at DESC);
-
-        CREATE INDEX IF NOT EXISTS decisions_issue_idx
-            ON decisions (issue_id);
-
-        CREATE UNIQUE INDEX IF NOT EXISTS decisions_one_per_issue_idx
-            ON decisions (spec_version_id, issue_id);
-        """
-    )
-    _ensure_column(connection, "spec_versions", "domain", "TEXT NOT NULL DEFAULT 'general'")
-    _ensure_column(connection, "spec_versions", "risk_overlays_json", "TEXT NOT NULL DEFAULT '[]'")
-    _ensure_column(connection, "suppressions", "raw_evidence_hash", "TEXT")
-    _ensure_column(connection, "suppressions", "normalized_evidence_hash", "TEXT")
-    _ensure_column(connection, "decisions", "raw_evidence_hash", "TEXT")
-    _ensure_column(connection, "decisions", "normalized_evidence_hash", "TEXT")
-    _ensure_column(connection, "decisions", "reopened_by", "TEXT")
-    _ensure_column(connection, "decisions", "reopened_at", "TEXT")
-    _ensure_column(connection, "decisions", "reopened_reason", "TEXT")
-    connection.commit()
+@contextmanager
+def _transaction(connection: sqlite3.Connection) -> Iterator[None]:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+    connection.execute("COMMIT")
 
 
-def _ensure_column(
-    connection: sqlite3.Connection,
-    table: str,
-    column: str,
-    definition: str,
-) -> None:
-    columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
-    if column not in columns:
-        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+def _version(connection: sqlite3.Connection) -> int:
+    return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def _upgrade(connection: sqlite3.Connection) -> None:
+    """Create the tables, or add workspaces to an older database without touching its rows."""
+    if _version(connection) >= SCHEMA_VERSION:
+        return
+    with _transaction(connection):
+        if _version(connection) >= SCHEMA_VERSION:  # another request got here first
+            return
+        for table in ("suppressions", "decisions"):
+            columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+            for column in ("raw_evidence_hash", "normalized_evidence_hash", "reopened_by", "reopened_at", "reopened_reason", "workspace_hash", "updated_at"):
+                if columns and column not in columns:
+                    connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        # These allowed one record per spec and issue across all visitors.
+        connection.execute("DROP INDEX IF EXISTS suppressions_one_active_idx")
+        connection.execute("DROP INDEX IF EXISTS decisions_one_per_issue_idx")
+        for statement in SCHEMA_PATH.read_text(encoding="utf-8").split(";"):
+            connection.execute(statement)
+        connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def delete_old_records() -> None:
+    with _database() as connection:
+        _delete_old_records(connection)
+
+
+def _delete_old_records(connection: sqlite3.Connection) -> None:
+    oldest = (datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)).isoformat()
+    with _transaction(connection):
+        for table in ("suppressions", "decisions", "workspace_specs"):
+            connection.execute(f"DELETE FROM {table} WHERE workspace_hash IS NOT NULL AND updated_at < ?", (oldest,))
+
+
+# Specs
+
+
+def version_id_for(title: str, spec_text: str, strictness: Strictness, domain: ProjectDomain, risk_overlays: list[RiskOverlay]) -> str:
+    """The same for everyone who analyzes the same spec, so it never identifies a record on its own."""
+    overlays = ",".join(sorted(overlay.value for overlay in risk_overlays))
+    return stable_id("spec", title.strip() or "Untitled spec", strictness.value, domain.value, overlays, _hash_text(spec_text))
 
 
 def save_spec_version(
     report: SpecAnalysisResponse,
     *,
+    workspace: str,
     title: str,
     spec_text: str,
     strictness: Strictness,
     domain: ProjectDomain,
     risk_overlays: list[RiskOverlay],
 ) -> str:
-    spec_hash = _hash_text(spec_text)
-    overlay_key = ",".join(sorted(overlay.value for overlay in risk_overlays))
-    spec_version_id = stable_id(
-        "spec",
-        title.strip() or "Untitled spec",
-        strictness.value,
-        domain.value,
-        overlay_key,
-        spec_hash,
-    )
-    now = _now()
-    with _connect() as connection:
+    """Remember that this workspace analyzed this spec, and bring its earlier decisions along."""
+    spec_version_id = version_id_for(title, spec_text, strictness, domain, risk_overlays)
+    title_hash = _hash_text(f"{workspace}|{report.title}")
+    with _database(write=True) as connection:
         connection.execute(
             """
-            INSERT OR IGNORE INTO spec_versions (
-                id,
-                title,
-                spec_text,
-                spec_hash,
-                strictness,
-                domain,
-                risk_overlays_json,
-                score,
-                verdict,
-                issues_json,
-                acceptance_tests_json,
-                rewritten_spec,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO workspace_specs (workspace_hash, spec_version_id, title_hash, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (workspace_hash, spec_version_id) DO UPDATE SET updated_at = excluded.updated_at
             """,
-            (
-                spec_version_id,
-                report.title,
-                spec_text,
-                spec_hash,
-                strictness.value,
-                domain.value,
-                json.dumps([overlay.value for overlay in risk_overlays]),
-                report.score,
-                report.verdict,
-                json.dumps([issue.model_dump(mode="json") for issue in report.issues]),
-                json.dumps([test.model_dump(mode="json") for test in report.acceptance_tests]),
-                report.rewritten_spec,
-                now,
-            ),
+            (workspace, spec_version_id, title_hash, _now()),
         )
-        _sync_review_artifacts(connection, report, spec_version_id, now)
-        connection.commit()
+        for table in ("suppressions", "decisions"):
+            _carry_forward(connection, table, workspace, title_hash, spec_version_id, report.issues)
     return spec_version_id
 
 
-def list_suppressions(
-    *,
-    spec_version_id: str | None = None,
-    status: SuppressionStatus | None = None,
-) -> list[SuppressionRecord]:
-    conditions: list[str] = []
-    params: list[str] = []
-    today = date.today().isoformat()
+def _carry_forward(
+    connection: sqlite3.Connection,
+    table: str,
+    workspace: str,
+    title_hash: str,
+    spec_version_id: str,
+    issues: list[SpecIssue],
+) -> None:
+    """Copy this workspace's records from earlier versions of the spec. Changed evidence needs a review."""
+    here = {
+        row["issue_id"]
+        for row in connection.execute(f"SELECT issue_id FROM {table} WHERE workspace_hash = ? AND spec_version_id = ?", (workspace, spec_version_id))
+    }
+    earlier: dict[str, sqlite3.Row] = {}  # the newest record for each issue
+    for row in connection.execute(
+        f"""
+        SELECT {table}.*
+        FROM {table}
+        JOIN workspace_specs
+          ON workspace_specs.workspace_hash = {table}.workspace_hash
+         AND workspace_specs.spec_version_id = {table}.spec_version_id
+        WHERE {table}.workspace_hash = ?
+          AND {table}.spec_version_id != ?
+          AND workspace_specs.title_hash = ?
+        ORDER BY {table}.updated_at DESC
+        """,
+        (workspace, spec_version_id, title_hash),
+    ):
+        earlier.setdefault(row["issue_id"], row)
 
-    if spec_version_id:
-        conditions.append("spec_version_id = ?")
-        params.append(spec_version_id)
-
-    if status == SuppressionStatus.active:
-        conditions.append("status = 'active'")
-        conditions.append("expires_at >= ?")
-        params.append(today)
-    elif status == SuppressionStatus.expired:
-        conditions.append("status = 'active'")
-        conditions.append("expires_at < ?")
-        params.append(today)
-    elif status == SuppressionStatus.pending_review:
-        conditions.append("status = 'pending_review'")
-    elif status == SuppressionStatus.reopened:
-        conditions.append("status = 'reopened'")
-
-    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-    with _connect() as connection:
-        rows = connection.execute(
-            f"""
-            SELECT *
-            FROM suppressions
-            {where}
-            ORDER BY created_at DESC
-            """,
-            params,
-        ).fetchall()
-    return [_record_from_row(row) for row in rows]
+    # An issue whose evidence changed has a new ID. Match it to the newest record whose own issue is gone.
+    current = {issue.id for issue in issues}
+    gone = [row for issue_id, row in earlier.items() if issue_id not in current]
+    for issue in issues:
+        prior = earlier.get(issue.id)
+        if prior is None:
+            prior = next((row for row in gone if (row["issue_type"], row["issue_title"]) == (issue.type.value, issue.title)), None)
+            if prior is not None:
+                gone.remove(prior)
+        if prior is None or issue.id in here or not _still_applies(prior):
+            continue
+        evidence = _evidence(issue.evidence)
+        same = (prior["normalized_evidence_hash"] or _normalized_hash(prior["evidence_snapshot"])) == evidence["normalized_evidence_hash"]
+        kept = ("owner", "reason", "expires_at", "created_by") if table == "suppressions" else ("owner", "decision_note", "created_by")
+        _insert(connection, table, {
+            "workspace_hash": workspace,
+            "spec_version_id": spec_version_id,
+            "issue_id": issue.id,
+            "issue_type": issue.type.value,
+            "severity": issue.severity.value,
+            "issue_title": issue.title,
+            **evidence,
+            "evidence_hash": evidence["normalized_evidence_hash"],
+            **{column: prior[column] for column in kept},
+            "status": prior["status"] if same else "pending_review",
+        })
 
 
-def create_suppression(payload: SuppressionCreateRequest) -> SuppressionRecord:
-    evidence_snapshot = compact_quote(payload.evidence_snapshot, limit=240)
-    raw_evidence_hash, normalized_evidence_hash = _evidence_hashes(evidence_snapshot)
-    evidence_hash = payload.evidence_hash or normalized_evidence_hash
-    created_by = payload.created_by or payload.owner
+def _still_applies(row: sqlite3.Row) -> bool:
+    return row["status"] in ("decided", "pending_review") or row["status"] == "active" and row["expires_at"] >= date.today().isoformat()
+
+
+# Records. Table and column names below come from this file, never from a request.
+
+
+def _insert(connection: sqlite3.Connection, table: str, values: dict[str, str | None]) -> str:
     now = _now()
-    with _connect() as connection:
+    values = {"id": f"{table[:3]}_{uuid4().hex[:12]}", **values, "created_at": now, "updated_at": now}
+    connection.execute(f"INSERT INTO {table} ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})", tuple(values.values()))
+    return values["id"]
+
+
+def _update(connection: sqlite3.Connection, table: str, workspace: str, record_id: str, values: dict[str, str | None]) -> None:
+    values = {**values, "updated_at": _now()}
+    connection.execute(
+        f"UPDATE {table} SET {', '.join(f'{column} = ?' for column in values)} WHERE workspace_hash = ? AND id = ?",
+        (*values.values(), workspace, record_id),
+    )
+
+
+def _find(connection: sqlite3.Connection, table: str, workspace: str, record_id: str) -> sqlite3.Row | None:
+    return connection.execute(f"SELECT * FROM {table} WHERE workspace_hash = ? AND id = ?", (workspace, record_id)).fetchone()
+
+
+def _save(table: str, workspace: str, payload: SuppressionCreateRequest | DecisionCreateRequest, own: dict[str, str]) -> sqlite3.Row:
+    """Replace this workspace's record for the issue, or add one."""
+    evidence = _evidence(payload.evidence_snapshot)
+    values = {
+        "issue_type": payload.issue_type.value,
+        "severity": payload.severity.value,
+        "issue_title": payload.issue_title,
+        **evidence,
+        "evidence_hash": payload.evidence_hash or evidence["normalized_evidence_hash"],
+        "owner": payload.owner,
+        "created_by": payload.created_by or payload.owner,
+        **own,
+        **_NOT_REOPENED,
+    }
+    # A reopened risk stays in the log next to the new one. An issue has only one decision.
+    replaces = "AND status IN ('active', 'pending_review')" if table == "suppressions" else ""
+    with _database(write=True) as connection:
         existing = connection.execute(
-            """
-            SELECT *
-            FROM suppressions
-            WHERE spec_version_id = ?
-              AND issue_id = ?
-              AND status IN ('active', 'pending_review')
-            """,
-            (payload.spec_version_id, payload.issue_id),
+            f"SELECT id FROM {table} WHERE workspace_hash = ? AND spec_version_id = ? AND issue_id = ? {replaces}",
+            (workspace, payload.spec_version_id, payload.issue_id),
         ).fetchone()
         if existing:
-            connection.execute(
-                """
-                UPDATE suppressions
-                SET issue_type = ?,
-                    severity = ?,
-                    issue_title = ?,
-                    evidence_snapshot = ?,
-                    evidence_hash = ?,
-                    raw_evidence_hash = ?,
-                    normalized_evidence_hash = ?,
-                    owner = ?,
-                    reason = ?,
-                    expires_at = ?,
-                    status = 'active',
-                    created_by = ?
-                WHERE id = ?
-                """,
-                (
-                    payload.issue_type.value,
-                    payload.severity.value,
-                    payload.issue_title,
-                    evidence_snapshot,
-                    evidence_hash,
-                    raw_evidence_hash,
-                    normalized_evidence_hash,
-                    payload.owner,
-                    payload.reason,
-                    payload.expires_at.isoformat(),
-                    created_by,
-                    existing["id"],
-                ),
-            )
-            suppression_id = existing["id"]
+            record_id = existing["id"]
+            _update(connection, table, workspace, record_id, values)
         else:
-            suppression_id = f"sup_{uuid4().hex[:12]}"
-            connection.execute(
-                """
-                INSERT INTO suppressions (
-                    id,
-                    spec_version_id,
-                    issue_id,
-                    issue_type,
-                    severity,
-                    issue_title,
-                    evidence_snapshot,
-                    evidence_hash,
-                    raw_evidence_hash,
-                    normalized_evidence_hash,
-                    owner,
-                    reason,
-                    expires_at,
-                    status,
-                    created_by,
-                    created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
-                """,
-                (
-                    suppression_id,
-                    payload.spec_version_id,
-                    payload.issue_id,
-                    payload.issue_type.value,
-                    payload.severity.value,
-                    payload.issue_title,
-                    evidence_snapshot,
-                    evidence_hash,
-                    raw_evidence_hash,
-                    normalized_evidence_hash,
-                    payload.owner,
-                    payload.reason,
-                    payload.expires_at.isoformat(),
-                    created_by,
-                    now,
-                ),
-            )
-        connection.commit()
-        row = connection.execute(
-            "SELECT * FROM suppressions WHERE id = ?",
-            (suppression_id,),
-        ).fetchone()
-    return _record_from_row(row)
+            record_id = _insert(connection, table, {
+                "workspace_hash": workspace, "spec_version_id": payload.spec_version_id, "issue_id": payload.issue_id, **values,
+            })
+        return _find(connection, table, workspace, record_id)
 
 
-def reopen_suppression(
-    suppression_id: str,
-    payload: SuppressionReopenRequest,
-) -> SuppressionRecord | None:
-    now = _now()
-    with _connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM suppressions WHERE id = ?",
-            (suppression_id,),
-        ).fetchone()
-        if not row:
+_NOT_REOPENED = {"reopened_by": None, "reopened_at": None, "reopened_reason": None}
+
+
+def _change(table: str, workspace: str, record_id: str, values: dict[str, str | None]) -> sqlite3.Row | None:
+    with _database(write=True) as connection:
+        if not _find(connection, table, workspace, record_id):
             return None
-        connection.execute(
-            """
-            UPDATE suppressions
-            SET status = 'reopened',
-                reopened_by = ?,
-                reopened_at = ?,
-                reopened_reason = ?
-            WHERE id = ?
-            """,
-            (
-                payload.reopened_by,
-                now,
-                payload.reopened_reason,
-                suppression_id,
-            ),
-        )
-        connection.commit()
-        updated = connection.execute(
-            "SELECT * FROM suppressions WHERE id = ?",
-            (suppression_id,),
-        ).fetchone()
-    return _record_from_row(updated)
+        _update(connection, table, workspace, record_id, values)
+        return _find(connection, table, workspace, record_id)
 
 
-def reconfirm_suppression(
-    suppression_id: str,
-    payload: ReviewResolutionRequest,
-) -> SuppressionRecord | None:
-    with _connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM suppressions WHERE id = ?",
-            (suppression_id,),
-        ).fetchone()
-        if not row:
-            return None
-        connection.execute(
-            """
-            UPDATE suppressions
-            SET status = 'active',
-                reopened_by = NULL,
-                reopened_at = NULL,
-                reopened_reason = NULL
-            WHERE id = ?
-            """,
-            (
-                suppression_id,
-            ),
-        )
-        connection.commit()
-        updated = connection.execute(
-            "SELECT * FROM suppressions WHERE id = ?",
-            (suppression_id,),
-        ).fetchone()
-    return _record_from_row(updated)
+def _reopened(payload: SuppressionReopenRequest) -> dict[str, str | None]:
+    return {"status": "reopened", "reopened_by": payload.reopened_by, "reopened_at": _now(), "reopened_reason": payload.reopened_reason}
 
 
-def list_decisions(
-    *,
-    spec_version_id: str | None = None,
-    status: DecisionStatus | None = None,
-) -> list[DecisionRecord]:
-    conditions: list[str] = []
-    params: list[str] = []
+def _list(table: str, workspace: str, spec_version_id: str | None, conditions: list[tuple[str, str]]) -> list[sqlite3.Row]:
     if spec_version_id:
-        conditions.append("spec_version_id = ?")
-        params.append(spec_version_id)
-    if status:
-        conditions.append("status = ?")
-        params.append(status.value)
-    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-    with _connect() as connection:
-        rows = connection.execute(
-            f"""
-            SELECT *
-            FROM decisions
-            {where}
-            ORDER BY created_at DESC
-            """,
-            params,
+        conditions = [("spec_version_id = ?", spec_version_id), *conditions]
+    where = " AND ".join(["workspace_hash = ?", *(condition for condition, _ in conditions)])
+    with _database() as connection:
+        return connection.execute(
+            f"SELECT * FROM {table} WHERE {where} ORDER BY created_at DESC",
+            (workspace, *(value for _, value in conditions)),
         ).fetchall()
-    return [_decision_from_row(row) for row in rows]
 
 
-def create_decision(payload: DecisionCreateRequest) -> DecisionRecord:
-    evidence_snapshot = compact_quote(payload.evidence_snapshot, limit=240)
-    raw_evidence_hash, normalized_evidence_hash = _evidence_hashes(evidence_snapshot)
-    evidence_hash = payload.evidence_hash or normalized_evidence_hash
-    created_by = payload.created_by or payload.owner
-    now = _now()
-    with _connect() as connection:
-        existing = connection.execute(
-            """
-            SELECT *
-            FROM decisions
-            WHERE spec_version_id = ?
-              AND issue_id = ?
-            """,
-            (payload.spec_version_id, payload.issue_id),
-        ).fetchone()
-        if existing:
-            connection.execute(
-                """
-                UPDATE decisions
-                SET issue_type = ?,
-                    severity = ?,
-                    issue_title = ?,
-                    evidence_snapshot = ?,
-                    evidence_hash = ?,
-                    raw_evidence_hash = ?,
-                    normalized_evidence_hash = ?,
-                    owner = ?,
-                    decision_note = ?,
-                    status = 'decided',
-                    created_by = ?
-                WHERE id = ?
-                """,
-                (
-                    payload.issue_type.value,
-                    payload.severity.value,
-                    payload.issue_title,
-                    evidence_snapshot,
-                    evidence_hash,
-                    raw_evidence_hash,
-                    normalized_evidence_hash,
-                    payload.owner,
-                    payload.decision_note,
-                    created_by,
-                    existing["id"],
-                ),
-            )
-            decision_id = existing["id"]
-        else:
-            decision_id = f"dec_{uuid4().hex[:12]}"
-            connection.execute(
-                """
-                INSERT INTO decisions (
-                    id,
-                    spec_version_id,
-                    issue_id,
-                    issue_type,
-                    severity,
-                    issue_title,
-                    evidence_snapshot,
-                    evidence_hash,
-                    raw_evidence_hash,
-                    normalized_evidence_hash,
-                    owner,
-                    decision_note,
-                    status,
-                    created_by,
-                    created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'decided', ?, ?)
-                """,
-                (
-                    decision_id,
-                    payload.spec_version_id,
-                    payload.issue_id,
-                    payload.issue_type.value,
-                    payload.severity.value,
-                    payload.issue_title,
-                    evidence_snapshot,
-                    evidence_hash,
-                    raw_evidence_hash,
-                    normalized_evidence_hash,
-                    payload.owner,
-                    payload.decision_note,
-                    created_by,
-                    now,
-                ),
-            )
-        connection.commit()
-        row = connection.execute(
-            "SELECT * FROM decisions WHERE id = ?",
-            (decision_id,),
-        ).fetchone()
-    return _decision_from_row(row)
+def list_suppressions(workspace: str, *, spec_version_id: str | None = None, status: SuppressionStatus | None = None) -> list[SuppressionRecord]:
+    conditions: list[tuple[str, str]] = []
+    if status in (SuppressionStatus.active, SuppressionStatus.expired):
+        conditions = [("status = ?", "active"), (f"expires_at {'>=' if status == SuppressionStatus.active else '<'} ?", date.today().isoformat())]
+    elif status:
+        conditions = [("status = ?", status.value)]
+    return [_suppression(row) for row in _list("suppressions", workspace, spec_version_id, conditions)]
 
 
-def reconfirm_decision(
-    decision_id: str,
-    payload: ReviewResolutionRequest,
-) -> DecisionRecord | None:
-    with _connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM decisions WHERE id = ?",
-            (decision_id,),
-        ).fetchone()
-        if not row:
-            return None
-        connection.execute(
-            """
-            UPDATE decisions
-            SET status = 'decided',
-                reopened_by = NULL,
-                reopened_at = NULL,
-                reopened_reason = NULL
-            WHERE id = ?
-            """,
-            (
-                decision_id,
-            ),
-        )
-        connection.commit()
-        updated = connection.execute(
-            "SELECT * FROM decisions WHERE id = ?",
-            (decision_id,),
-        ).fetchone()
-    return _decision_from_row(updated)
+def create_suppression(workspace: str, payload: SuppressionCreateRequest) -> SuppressionRecord:
+    return _suppression(_save("suppressions", workspace, payload, {"reason": payload.reason, "expires_at": payload.expires_at.isoformat(), "status": "active"}))
 
 
-def reopen_decision(
-    decision_id: str,
-    payload: SuppressionReopenRequest,
-) -> DecisionRecord | None:
-    now = _now()
-    with _connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM decisions WHERE id = ?",
-            (decision_id,),
-        ).fetchone()
-        if not row:
-            return None
-        connection.execute(
-            """
-            UPDATE decisions
-            SET status = 'reopened',
-                reopened_by = ?,
-                reopened_at = ?,
-                reopened_reason = ?
-            WHERE id = ?
-            """,
-            (
-                payload.reopened_by,
-                now,
-                payload.reopened_reason,
-                decision_id,
-            ),
-        )
-        connection.commit()
-        updated = connection.execute(
-            "SELECT * FROM decisions WHERE id = ?",
-            (decision_id,),
-        ).fetchone()
-    return _decision_from_row(updated)
+def reopen_suppression(workspace: str, record_id: str, payload: SuppressionReopenRequest) -> SuppressionRecord | None:
+    return _suppression(_change("suppressions", workspace, record_id, _reopened(payload)))
 
 
-def decisions_markdown(*, spec_version_id: str | None = None) -> str:
-    decisions = list_decisions(spec_version_id=spec_version_id)
+def reconfirm_suppression(workspace: str, record_id: str, payload: ReviewResolutionRequest) -> SuppressionRecord | None:
+    return _suppression(_change("suppressions", workspace, record_id, {"status": "active", **_NOT_REOPENED}))
+
+
+def list_decisions(workspace: str, *, spec_version_id: str | None = None, status: DecisionStatus | None = None) -> list[DecisionRecord]:
+    return [_decision(row) for row in _list("decisions", workspace, spec_version_id, [("status = ?", status.value)] if status else [])]
+
+
+def create_decision(workspace: str, payload: DecisionCreateRequest) -> DecisionRecord:
+    return _decision(_save("decisions", workspace, payload, {"decision_note": payload.decision_note, "status": "decided"}))
+
+
+def reopen_decision(workspace: str, record_id: str, payload: SuppressionReopenRequest) -> DecisionRecord | None:
+    return _decision(_change("decisions", workspace, record_id, _reopened(payload)))
+
+
+def reconfirm_decision(workspace: str, record_id: str, payload: ReviewResolutionRequest) -> DecisionRecord | None:
+    return _decision(_change("decisions", workspace, record_id, {"status": "decided", **_NOT_REOPENED}))
+
+
+def decisions_markdown(workspace: str, *, spec_version_id: str | None = None) -> str:
+    decisions = list_decisions(workspace, spec_version_id=spec_version_id)
     lines = ["# SpecLint Requirements Decisions", ""]
     if not decisions:
         lines.append("No product decisions recorded.")
@@ -647,320 +375,34 @@ def decisions_markdown(*, spec_version_id: str | None = None) -> str:
     return "\n".join(lines)
 
 
-def _sync_review_artifacts(
-    connection: sqlite3.Connection,
-    report: SpecAnalysisResponse,
-    spec_version_id: str,
-    now: str,
-) -> None:
-    for issue in report.issues:
-        _carry_forward_suppression(connection, issue, spec_version_id, report.title, now)
-        _carry_forward_decision(connection, issue, spec_version_id, report.title, now)
-
-
-def _carry_forward_suppression(
-    connection: sqlite3.Connection,
-    issue: object,
-    spec_version_id: str,
-    spec_title: str,
-    now: str,
-) -> None:
-    if _current_artifact_exists(connection, "suppressions", issue, spec_version_id):
-        return
-    prior = _prior_suppression(connection, issue, spec_version_id, spec_title)
-    if not prior:
-        return
-
-    evidence_snapshot, raw_hash, normalized_hash = _current_evidence_values(issue)
-    status = _review_status(
-        prior,
-        normalized_hash,
-        default_status=SuppressionStatus.active.value,
+def _shared_fields(row: sqlite3.Row) -> dict[str, str | None]:
+    columns = (
+        "id", "spec_version_id", "issue_id", "issue_type", "severity", "issue_title", "evidence_snapshot", "evidence_hash",
+        "raw_evidence_hash", "normalized_evidence_hash", "owner", "status", "created_by", "created_at", "reopened_by", "reopened_at", "reopened_reason",
     )
-    connection.execute(
-        """
-        INSERT INTO suppressions (
-            id,
-            spec_version_id,
-            issue_id,
-            issue_type,
-            severity,
-            issue_title,
-            evidence_snapshot,
-            evidence_hash,
-            raw_evidence_hash,
-            normalized_evidence_hash,
-            owner,
-            reason,
-            expires_at,
-            status,
-            created_by,
-            created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            f"sup_{uuid4().hex[:12]}",
-            spec_version_id,
-            issue.id,
-            issue.type.value,
-            issue.severity.value,
-            issue.title,
-            evidence_snapshot,
-            normalized_hash,
-            raw_hash,
-            normalized_hash,
-            prior["owner"],
-            prior["reason"],
-            prior["expires_at"],
-            status,
-            prior["created_by"],
-            now,
-        ),
-    )
+    return {column: row[column] for column in columns}
 
 
-def _carry_forward_decision(
-    connection: sqlite3.Connection,
-    issue: object,
-    spec_version_id: str,
-    spec_title: str,
-    now: str,
-) -> None:
-    if _current_artifact_exists(connection, "decisions", issue, spec_version_id):
-        return
-    prior = _prior_decision(connection, issue, spec_version_id, spec_title)
-    if not prior:
-        return
-
-    evidence_snapshot, raw_hash, normalized_hash = _current_evidence_values(issue)
-    status = _review_status(
-        prior,
-        normalized_hash,
-        default_status=DecisionStatus.decided.value,
-    )
-    connection.execute(
-        """
-        INSERT INTO decisions (
-            id,
-            spec_version_id,
-            issue_id,
-            issue_type,
-            severity,
-            issue_title,
-            evidence_snapshot,
-            evidence_hash,
-            raw_evidence_hash,
-            normalized_evidence_hash,
-            owner,
-            decision_note,
-            status,
-            created_by,
-            created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            f"dec_{uuid4().hex[:12]}",
-            spec_version_id,
-            issue.id,
-            issue.type.value,
-            issue.severity.value,
-            issue.title,
-            evidence_snapshot,
-            normalized_hash,
-            raw_hash,
-            normalized_hash,
-            prior["owner"],
-            prior["decision_note"],
-            status,
-            prior["created_by"],
-            now,
-        ),
-    )
+def _suppression(row: sqlite3.Row | None) -> SuppressionRecord | None:
+    if row is None:
+        return None
+    fields = _shared_fields(row)
+    if fields["status"] == "active" and row["expires_at"] < date.today().isoformat():
+        fields["status"] = "expired"
+    return SuppressionRecord(**fields, reason=row["reason"], expires_at=row["expires_at"])
 
 
-def _current_artifact_exists(
-    connection: sqlite3.Connection,
-    table: str,
-    issue: object,
-    spec_version_id: str,
-) -> bool:
-    row = connection.execute(
-        f"""
-        SELECT id
-        FROM {table}
-        WHERE spec_version_id = ?
-          AND status != 'reopened'
-          AND (
-            issue_id = ?
-            OR (issue_type = ? AND issue_title = ?)
-          )
-        LIMIT 1
-        """,
-        (
-            spec_version_id,
-            issue.id,
-            issue.type.value,
-            issue.title,
-        ),
-    ).fetchone()
-    return row is not None
+def _decision(row: sqlite3.Row | None) -> DecisionRecord | None:
+    return None if row is None else DecisionRecord(**_shared_fields(row), decision_note=row["decision_note"])
 
 
-def _prior_suppression(
-    connection: sqlite3.Connection,
-    issue: object,
-    spec_version_id: str,
-    spec_title: str,
-) -> sqlite3.Row | None:
-    today = date.today().isoformat()
-    return connection.execute(
-        """
-        SELECT suppressions.*
-        FROM suppressions
-        JOIN spec_versions ON spec_versions.id = suppressions.spec_version_id
-        WHERE spec_version_id != ?
-          AND spec_versions.title = ?
-          AND (
-            issue_id = ?
-            OR (issue_type = ? AND issue_title = ?)
-          )
-          AND (
-            status = 'pending_review'
-            OR (status = 'active' AND expires_at >= ?)
-          )
-        ORDER BY created_at DESC
-        LIMIT 1
-        """,
-        (
-            spec_version_id,
-            spec_title,
-            issue.id,
-            issue.type.value,
-            issue.title,
-            today,
-        ),
-    ).fetchone()
+def _evidence(text: str) -> dict[str, str]:
+    snapshot = compact_quote(text, limit=240)
+    return {"evidence_snapshot": snapshot, "raw_evidence_hash": _hash_text(snapshot), "normalized_evidence_hash": _normalized_hash(snapshot)}
 
 
-def _prior_decision(
-    connection: sqlite3.Connection,
-    issue: object,
-    spec_version_id: str,
-    spec_title: str,
-) -> sqlite3.Row | None:
-    return connection.execute(
-        """
-        SELECT decisions.*
-        FROM decisions
-        JOIN spec_versions ON spec_versions.id = decisions.spec_version_id
-        WHERE spec_version_id != ?
-          AND spec_versions.title = ?
-          AND (
-            issue_id = ?
-            OR (issue_type = ? AND issue_title = ?)
-          )
-          AND status IN ('decided', 'pending_review')
-        ORDER BY created_at DESC
-        LIMIT 1
-        """,
-        (
-            spec_version_id,
-            spec_title,
-            issue.id,
-            issue.type.value,
-            issue.title,
-        ),
-    ).fetchone()
-
-
-def _current_evidence_values(issue: object) -> tuple[str, str, str]:
-    evidence_snapshot = compact_quote(issue.evidence, limit=240)
-    raw_hash, normalized_hash = _evidence_hashes(evidence_snapshot)
-    return evidence_snapshot, raw_hash, normalized_hash
-
-
-def _review_status(
-    prior: sqlite3.Row,
-    normalized_hash: str,
-    *,
-    default_status: str,
-) -> str:
-    prior_hash = prior["normalized_evidence_hash"] or _hash_text(
-        _normalize_evidence(prior["evidence_snapshot"])
-    )
-    if prior["status"] == "pending_review" or prior_hash != normalized_hash:
-        return "pending_review"
-    return default_status
-
-
-def _record_from_row(row: sqlite3.Row) -> SuppressionRecord:
-    status = row["status"]
-    if status == SuppressionStatus.active.value and row["expires_at"] < date.today().isoformat():
-        status = SuppressionStatus.expired.value
-    raw_evidence_hash = row["raw_evidence_hash"] or _hash_text(row["evidence_snapshot"])
-    normalized_evidence_hash = row["normalized_evidence_hash"] or _hash_text(
-        _normalize_evidence(row["evidence_snapshot"])
-    )
-    return SuppressionRecord(
-        id=row["id"],
-        spec_version_id=row["spec_version_id"],
-        issue_id=row["issue_id"],
-        issue_type=row["issue_type"],
-        severity=row["severity"],
-        issue_title=row["issue_title"],
-        evidence_snapshot=row["evidence_snapshot"],
-        evidence_hash=row["evidence_hash"],
-        raw_evidence_hash=raw_evidence_hash,
-        normalized_evidence_hash=normalized_evidence_hash,
-        owner=row["owner"],
-        reason=row["reason"],
-        expires_at=row["expires_at"],
-        status=status,
-        created_by=row["created_by"],
-        created_at=row["created_at"],
-        reopened_by=row["reopened_by"],
-        reopened_at=row["reopened_at"],
-        reopened_reason=row["reopened_reason"],
-    )
-
-
-def _decision_from_row(row: sqlite3.Row) -> DecisionRecord:
-    raw_evidence_hash = row["raw_evidence_hash"] or _hash_text(row["evidence_snapshot"])
-    normalized_evidence_hash = row["normalized_evidence_hash"] or _hash_text(
-        _normalize_evidence(row["evidence_snapshot"])
-    )
-    return DecisionRecord(
-        id=row["id"],
-        spec_version_id=row["spec_version_id"],
-        issue_id=row["issue_id"],
-        issue_type=row["issue_type"],
-        severity=row["severity"],
-        issue_title=row["issue_title"],
-        evidence_snapshot=row["evidence_snapshot"],
-        evidence_hash=row["evidence_hash"],
-        raw_evidence_hash=raw_evidence_hash,
-        normalized_evidence_hash=normalized_evidence_hash,
-        owner=row["owner"],
-        decision_note=row["decision_note"],
-        status=row["status"] or DecisionStatus.decided.value,
-        created_by=row["created_by"],
-        created_at=row["created_at"],
-        reopened_by=row["reopened_by"],
-        reopened_at=row["reopened_at"],
-        reopened_reason=row["reopened_reason"],
-    )
-
-
-def _evidence_hashes(value: str) -> tuple[str, str]:
-    return _hash_text(value), _hash_text(_normalize_evidence(value))
-
-
-def _normalize_evidence(value: str) -> str:
-    normalized = re.sub(r"\s+", " ", value.strip().lower())
-    normalized = re.sub(r"[^\w\s]", "", normalized)
-    return normalized
+def _normalized_hash(value: str) -> str:
+    return _hash_text(re.sub(r"[^\w\s]", "", re.sub(r"\s+", " ", value.strip().lower())))
 
 
 def _hash_text(value: str) -> str:
