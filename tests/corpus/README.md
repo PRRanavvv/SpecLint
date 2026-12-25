@@ -1,0 +1,42 @@
+# SpecLint corpus
+
+Each `.json` file is a list of labelled specs. `python -m tests.corpus.evaluate` scores the analyzer against them.
+
+| Field | Meaning |
+|---|---|
+| `id`, `domain`, `title` | Identification. |
+| `quality` | `good` (thorough, must compile), `bad` (real gaps) or `mixed`. |
+| `spec` | The text, as a string or a list of lines. |
+| `expect` | Rules that must be reported as scored issues. |
+| `optional` | Rules where a careful reviewer could go either way. Never counted. |
+| `must_not` | Rules this spec was chosen to catch as false positives. |
+| `reading` | Expected `actor` and `object` of the main requirement. |
+| `quotes` | For a rule, text that must appear in its evidence. |
+| `same_as` | Another spec id that must give the same issues and score. |
+
+Scoring is strict: any scored issue that is not in `expect` or `optional` is a false positive,
+whether or not it is listed in `must_not`. An expected rule that only shows up under
+"worth checking" counts as a miss, and is also listed separately.
+
+The labels and the rules were written by the same author, so these numbers show regressions,
+not independent accuracy. Use a holdout set in the same format for that.
+
+## Rules
+
+| Rule | Expected when |
+|---|---|
+| `primary_object` | An action is named but nothing says what it acts on. |
+| `actor` | Behaviour is described and nobody is named as doing it. |
+| `vague` / `file_types` | A quality or list is claimed with no way to check it. |
+| `permission` | A sensitive action is open to a broad group with no limit on who. |
+| `consent` | Someone receives ownership without a rule on accepting it. |
+| `destructive` | A deletion is "confirmed" without saying whether it waits. |
+| `lifecycle` | An invite, order, payment, booking or subscription is created with no end states. |
+| `data_constraints` | New input is stored with no limits or validation. |
+| `failure` | An action that changes data or calls out has no failure behaviour anywhere. |
+| `security` | A sensitive change has no audit, rate limit or abuse control. |
+| `contradiction` | Two rules cannot both hold. |
+| `pronoun` | "It" or "they" has more than one plausible target. |
+| `shared_content`, `member_removal`, `protected_members`, `uploader_delete`, `shared_delete` | Ownership questions after deletion or removal. |
+| `reset_link`, `reset_identity`, `password_reuse`, `auto_login`, `public_link` | Account and link safety. |
+| `no_hard_rules` | Ruthless mode only: no must/cannot/only rule. |
