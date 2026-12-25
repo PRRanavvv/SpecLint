@@ -1,0 +1,471 @@
+[
+ {
+  "id": "u2-vet",
+  "domain": "health",
+  "quality": "good",
+  "title": "Vaccination reminders",
+  "spec": [
+   "Vets can schedule a vaccination reminder for a pet. A reminder has a date, a vaccine name and an optional note of up to 200 characters. The owner receives the reminder by SMS at 09:00 on that date. If the SMS cannot be delivered, the clinic sees the reminder under \"Failed\" and can send it again. Vets can cancel a reminder until it is sent. Once the vaccination is recorded, the reminder is closed."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "vet",
+   "object": "vaccination reminder"
+  }
+ },
+ {
+  "id": "u2-prd",
+  "domain": "saas",
+  "quality": "good",
+  "title": "Saved views",
+  "spec": [
+   "# Saved views",
+   "",
+   "**Goal:** analysts reopen the same filters without setting them up again.",
+   "",
+   "### Functional requirements",
+   "- [ ] An analyst can save the current filters as a view with a name of 1 to 60 characters.",
+   "- [ ] View names must be unique per analyst; a duplicate name shows \"Name already used\".",
+   "- [ ] An analyst can rename or delete their own views.",
+   "- [ ] Deleting a view asks for confirmation and cannot be undone.",
+   "- [ ] An analyst can have at most 50 views.",
+   "- [ ] If saving fails, the filters stay on screen and the analyst can try again.",
+   "",
+   "### Non-goals",
+   "- Sharing views with other people",
+   "",
+   "### Success metrics",
+   "- 30% of weekly active analysts save at least one view"
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "analyst",
+   "object": "view"
+  }
+ },
+ {
+  "id": "u2-invite-story",
+  "domain": "saas",
+  "quality": "bad",
+  "title": "Invite teammates",
+  "spec": [
+   "As a team lead, I want to invite my colleagues by email so that we can work together.",
+   "As a colleague, I want to join with one click."
+  ],
+  "expect": [
+   "lifecycle",
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission"
+  ],
+  "reading": {
+   "actor": "team lead",
+   "object": "colleague"
+  }
+ },
+ {
+  "id": "u2-newsletter",
+  "domain": "marketing",
+  "quality": "bad",
+  "title": "Newsletter tool",
+  "spec": [
+   "Marketers can write a newsletter and send it to all subscribers. The editor should be intuitive. Newsletters are sent at most once per week. Newsletters are sent every day at 8:00."
+  ],
+  "expect": [
+   "vague",
+   "failure"
+  ],
+  "optional": [
+   "contradiction",
+   "data_constraints",
+   "security"
+  ],
+  "reading": {
+   "actor": "marketer",
+   "object": "newsletter"
+  }
+ },
+ {
+  "id": "u2-fleet",
+  "domain": "logistics",
+  "quality": "bad",
+  "title": "Vehicle tracking",
+  "spec": [
+   "The fleet manager can see where every vehicle is. Locations update every 30 seconds. Locations update every 5 minutes. Drivers cannot see the map."
+  ],
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "fleet manager",
+   "object": "vehicle"
+  }
+ },
+ {
+  "id": "u2-kiosk",
+  "domain": "retail",
+  "quality": "good",
+  "title": "Self checkout",
+  "spec": [
+   "When a shopper scans an item, the kiosk shows its name and price within 1 second. If the barcode is unknown, the kiosk calls a staff member and pauses the checkout. The shopper can remove an item before paying. Items that need an age check cannot be paid for until a staff member confirms the shopper's age. The shopper can pay by card or cash. If the payment fails, the basket is kept and the shopper can pay another way. Each voided sale is recorded with the staff ID."
+  ],
+  "expect": [],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "shopper",
+   "object": "item"
+  }
+ },
+ {
+  "id": "u2-legal-hold",
+  "domain": "legal",
+  "quality": "good",
+  "title": "Document retention",
+  "spec": [
+   "1. Contracts are kept for 7 years after they end.",
+   "2. Drafts are deleted 90 days after the last edit.",
+   "3. A document under legal hold cannot be deleted by anyone, even after its retention period.",
+   "4. Only the legal team can place or lift a legal hold.",
+   "5. Every deletion, hold and release is written to the audit log.",
+   "6. If a deletion job fails, it is retried the next night and the records team is notified."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "legal team",
+   "object": "legal hold"
+  }
+ },
+ {
+  "id": "u2-poll",
+  "domain": "community",
+  "quality": "mixed",
+  "title": "Polls",
+  "spec": [
+   "Group members can vote in a poll once. Votes are anonymous. The poll closes after 3 days."
+  ],
+  "expect": [
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "group member",
+   "object": "poll"
+  }
+ },
+ {
+  "id": "u2-meal",
+  "domain": "health",
+  "quality": "bad",
+  "title": "Meal log",
+  "spec": [
+   "The user can log meals, water and exercise. It must be simple and quick. The app gives useful insights."
+  ],
+  "expect": [
+   "vague"
+  ],
+  "optional": [
+   "failure",
+   "data_constraints",
+   "pronoun"
+  ],
+  "reading": {
+   "actor": "user",
+   "object": "meal"
+  }
+ },
+ {
+  "id": "u2-api-keys",
+  "domain": "developer",
+  "quality": "good",
+  "title": "API keys",
+  "spec": [
+   "Workspace owners can create API keys. A key has a name of up to 40 characters and expires after 90 days at most. The full key is shown once, right after it is created. Owners can revoke a key; requests with a revoked or expired key get a 401 response. A workspace can have up to 20 active keys. Creating and revoking keys is written to the audit log."
+  ],
+  "expect": [],
+  "optional": [
+   "failure"
+  ],
+  "reading": {
+   "actor": "workspace owner",
+   "object": "API key"
+  }
+ },
+ {
+  "id": "u2-roles",
+  "domain": "saas",
+  "quality": "bad",
+  "title": "Roles",
+  "spec": [
+   "Admins can change the role of any member. Members can't change roles. Everyone can change their own role."
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [
+   "consent",
+   "security",
+   "permission"
+  ],
+  "reading": {
+   "actor": "admin",
+   "object": "role"
+  }
+ },
+ {
+  "id": "u2-roles-ok",
+  "domain": "saas",
+  "quality": "mixed",
+  "title": "Profile fields",
+  "spec": [
+   "Admins can change the job title of any member. Members can't change job titles. Everyone can change their own photo."
+  ],
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission",
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "admin",
+   "object": "job title"
+  }
+ },
+ {
+  "id": "u2-waitlist",
+  "domain": "events",
+  "quality": "good",
+  "title": "Waitlist",
+  "spec": [
+   "Guests can join the waitlist when an event is full. When a place opens, the first guest on the list gets an email with a booking link that is valid for 12 hours. If the guest does not book in time, the place is offered to the next guest. A guest can leave the waitlist at any time. A guest can be on the waitlist of an event only once; a second attempt shows their position. If the email bounces, the guest is skipped and the organiser is told."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "guest",
+   "object": "waitlist"
+  }
+ },
+ {
+  "id": "u2-hotel",
+  "domain": "travel",
+  "quality": "bad",
+  "title": "Room service",
+  "spec": [
+   "Guests can order food to their room",
+   "Kitchen staff can see new orders",
+   "Orders arrive in a reasonable time"
+  ],
+  "expect": [
+   "lifecycle",
+   "failure",
+   "vague"
+  ],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "guest",
+   "object": "food"
+  }
+ },
+ {
+  "id": "u2-hotel-p",
+  "domain": "travel",
+  "quality": "bad",
+  "title": "Room service",
+  "spec": [
+   "Guests can order food to their room. Kitchen staff can see new orders. Orders arrive in a reasonable time."
+  ],
+  "expect": [
+   "lifecycle",
+   "failure",
+   "vague"
+  ],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "guest",
+   "object": "food"
+  },
+  "same_as": "u2-hotel"
+ },
+ {
+  "id": "u2-export",
+  "domain": "privacy",
+  "quality": "bad",
+  "title": "Data export",
+  "spec": [
+   "Users can export all customer data as a spreadsheet. The export should be quick."
+  ],
+  "expect": [
+   "permission",
+   "security",
+   "vague",
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "user",
+   "object": "customer data"
+  }
+ },
+ {
+  "id": "u2-grades",
+  "domain": "education",
+  "quality": "bad",
+  "title": "Grades",
+  "spec": [
+   "Teachers can enter grades for their class. Grades must be between 1 and 10. Parents can view grades. Only teachers can view grades."
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "teacher",
+   "object": "grade"
+  }
+ },
+ {
+  "id": "u2-voice",
+  "domain": "accessibility",
+  "quality": "good",
+  "title": "Captions",
+  "spec": [
+   "Viewers can turn captions on or off while a video plays. Captions appear at most 0.5 seconds after the speech. The viewer can choose a text size of 100%, 150% or 200%. The choice is saved on the device and used for the next video. If a video has no captions, the button is disabled and its label says \"No captions available\"."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "viewer",
+   "object": "caption"
+  }
+ },
+ {
+  "id": "u2-noise",
+  "domain": "weather",
+  "quality": "bad",
+  "title": "Rain alerts",
+  "spec": [
+   "We will send rain alerts. Alerts must be accurate and timely, and people should be able to turn them off easily."
+  ],
+  "expect": [
+   "vague",
+   "failure"
+  ],
+  "optional": [
+   "actor",
+   "data_constraints"
+  ]
+ },
+ {
+  "id": "u2-tasks-shall",
+  "domain": "enterprise",
+  "quality": "good",
+  "title": "Batch processing",
+  "spec": [
+   "The system shall import the sales file every night at 02:00. The system shall reject a file larger than 200 MB. The system shall reject a file with a missing header row. If the import fails, the system shall retry it 3 times at 10-minute intervals and then alert the on-call engineer. The system shall keep each imported file for 30 days. The system shall delete imported files after 30 days."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "system",
+   "object": "sales file"
+  }
+ },
+ {
+  "id": "u2-tenancy",
+  "domain": "property",
+  "quality": "bad",
+  "title": "Repairs",
+  "spec": [
+   "Tenants can report a repair with a photo. The landlord gets notified. The landlord should respond ASAP. Tenants can close a repair. Only the landlord can close a repair."
+  ],
+  "expect": [
+   "contradiction",
+   "vague",
+   "failure"
+  ],
+  "optional": [
+   "data_constraints",
+   "lifecycle"
+  ],
+  "reading": {
+   "actor": "tenant",
+   "object": "repair"
+  }
+ },
+ {
+  "id": "u2-podcast",
+  "domain": "media",
+  "quality": "mixed",
+  "title": "Downloads",
+  "spec": [
+   "Listeners can download an episode and play it offline. Downloads continue in the background. A download that is interrupted resumes when the connection returns."
+  ],
+  "expect": [],
+  "optional": [
+   "pronoun"
+  ],
+  "reading": {
+   "actor": "listener",
+   "object": "episode"
+  }
+ },
+ {
+  "id": "u2-gdpr",
+  "domain": "privacy",
+  "quality": "bad",
+  "title": "Admin tools",
+  "spec": [
+   "Support can delete a customer's account. Deleted accounts can be restored within 14 days. Deleted accounts cannot be restored."
+  ],
+  "expect": [
+   "contradiction",
+   "failure",
+   "security"
+  ],
+  "optional": [
+   "permission",
+   "destructive"
+  ],
+  "reading": {
+   "actor": "support",
+   "object": "account"
+  }
+ },
+ {
+  "id": "u2-tickets-transfer",
+  "domain": "events",
+  "quality": "bad",
+  "title": "Ticket transfer",
+  "spec": [
+   "Ticket holders can transfer a ticket to a friend by email. Transfers are free. The friend receives the ticket instantly."
+  ],
+  "expect": [
+   "failure",
+   "security"
+  ],
+  "optional": [
+   "consent",
+   "lifecycle"
+  ],
+  "reading": {
+   "actor": "ticket holder",
+   "object": "ticket"
+  }
+ }
+]
