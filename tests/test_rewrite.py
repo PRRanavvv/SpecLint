@@ -338,3 +338,51 @@ def test_new_questions_join_an_existing_decisions_section():
     assert before == "Editors can publish an article.\n\n## Decisions\n- Launch market: Norway first.\n"
     assert after.endswith("\n\n## Contacts\nAsk the web team.")
     assert analyze(rewrite).rewritten_spec == rewrite
+
+
+# "TBD" and friends, typed by hand
+
+CLEAN = "Editors can publish an article of up to 900 words. If publishing fails, the editor sees an error."
+
+
+@pytest.mark.parametrize("marker", ["TBD", "tbd", "TBC", "TODO", "to be decided", "To be confirmed", "(TBD)", "[TBC]", "[TODO: ask legal]", "TBD: ask legal"])
+def test_a_typed_marker_is_an_open_question(marker):
+    assert analyze(CLEAN).issues == []
+    report = analyze(f"{CLEAN} Published articles are kept for {marker}.")
+    assert [issue.title for issue in report.issues] == ["An open question is still unanswered"]
+    assert marker.strip("()[]").split(":")[0] in report.issues[0].evidence
+    assert report.verdict != "compiles"
+    assert analyze(report.rewritten_spec).score == report.score
+    assert marker in report.rewritten_spec
+
+
+@pytest.mark.parametrize("line", [
+    "TODO: show an error message when publishing fails",
+    "- TBD: the editor sees an error if publishing fails",
+    "TODO show an error message when publishing fails",
+    "[TBC: publishing fails with an error]",
+])
+def test_a_note_to_decide_something_does_not_settle_it(line):
+    titles = {issue.title for issue in analyze(f"Editors can publish an article.\n\n{line}").issues}
+    assert {"Failure behavior is not specified", "An open question is still unanswered"} <= titles
+
+
+def test_a_note_ends_with_its_sentence():
+    report = analyze("Editors can publish an article. TODO: check the word limit. Editors can delete any article.")
+    assert "delete" in report.intent.actions
+
+
+@pytest.mark.parametrize("text", [
+    "Users can add a todo to a list. If saving fails, the user sees an error.",
+    "Users can share a TODO list with a friend. If sharing fails, the user sees an error.",
+    "The winner is to be decided by a vote. Members can vote once. If voting fails, the member sees an error.",
+])
+def test_ordinary_uses_of_the_words_are_not_open_questions(text):
+    assert "An open question is still unanswered" not in {issue.title for issue in analyze(text).issues}
+
+
+@pytest.mark.parametrize("marker", ["TBD", "TBC", "TODO", "todo", "to be decided", "TBD, probably 30 minutes"])
+def test_a_typed_marker_never_answers_a_question(marker):
+    before = analyze(RESET, "Password reset")
+    after = analyze(fill(before.rewritten_spec, lambda *_: marker), "Password reset")
+    assert (after.score, found(after)) == (before.score, found(before))

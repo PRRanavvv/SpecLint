@@ -100,7 +100,7 @@ def _open_question(statement: Statement) -> Finding:
     return Finding(
         "open_question", IssueType.ambiguity, Severity.medium, "An open question is still unanswered", (statement.index,),
         "This part is marked as undecided, so nobody can build or test it yet.",
-        "Replace the brackets with the answer, or delete the line if it is settled somewhere else.",
+        "Replace the placeholder with the answer, or delete the line if it is settled somewhere else.",
         "What is the answer to this question?",
     )
 

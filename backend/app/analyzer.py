@@ -11,7 +11,7 @@ import re
 
 from .acceptance import plan_tests, trace
 from .clauses import Clause, noun_phrase, parse
-from .decisions import PLACEHOLDER, same_label, with_questions
+from .decisions import PLACEHOLDER, drop_marks, lift, same_label, with_questions
 from .models import (
     CategoryDoc,
     EdgeCase,
@@ -145,7 +145,7 @@ def analyze_spec(
         if statement.in_scope and (statement.kind != "decision" or statement.settled and reads_as_rule(statement))
     ]
     clauses = parse([statement for statement in statements if statement.text])
-    _validate(PLACEHOLDER.sub(" ", spec_text), clauses)
+    _validate(drop_marks(lift(spec_text)[0]), clauses)
     spec = Spec(title.strip(), statements, clauses, decisions)
     primary = _primary_clause(spec)
     reading = _with_answers(_read(spec, primary), spec)

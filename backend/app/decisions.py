@@ -16,6 +16,18 @@ SECTION = "Decisions"
 # Closed brackets may hold one nested pair and wrap over a line; unclosed ones end with the line.
 _INSIDE = r"(?:[^\[\]\n]|\n(?!\s*(?:\n|[-*#|]))|\[[^\[\]\n]*\])"
 PLACEHOLDER = re.compile(rf"\[\s*decide\b{_INSIDE}{{0,1500}}\](?:\([^\s()]*\))?|\[\s*decide\b[^\n]*", re.I)
+# The same thing typed by hand. What follows "TBD:" or "TODO" is a note about the gap, not a requirement.
+_LATER = r"(?i:decided|confirmed|determined|defined|agreed|announced)"
+_NOT_A_NOTE = r"(?!\s+(?i:list|item|app|task|note)s?\b)"  # "a TODO list" is a thing people use
+_TYPED = (
+    rf"[\[(]\s*(?:(?i:tbd|tbc|tba|todo)|(?i:to be) {_LATER})\b{_NOT_A_NOTE}[^\[\]()\n]*[\])]"
+    r"|(?<![\"“'\w])(?i:tbd|tbc|tba|todo)\s*:[^\n.!?]*"
+    rf"|(?<![\"“'\w])TODO\b(?![\"”']){_NOT_A_NOTE}[^\n.!?]*"
+    r"|(?<![\"“'\w])(?i:tbd|tbc|tba)\b(?![\"”'])"
+    r"|\b(?i:to be decided)\b(?!\s+by (?!the end)(?:an?|the|our|their|vote|\w+s)\b)"
+    rf"|(?:(?<=\bis )|(?<=\bare )|(?<=\bfor )|(?<=: )|^)(?i:to be) {_LATER}(?=\s*(?:$|[.;,)]))"
+)
+_OPEN = re.compile(rf"(?i:{PLACEHOLDER.pattern})|{_TYPED}", re.M)
 _FIRST_MARK = 0xE000  # private-use characters stand in for placeholders while the layout is read
 _MARK = re.compile("[\ue000-\uf8ff]")
 
@@ -112,14 +124,14 @@ def _short_quote(text: str, limit: int = 140) -> str:
 
 
 def lift(text: str) -> tuple[str, list[str]]:
-    """Swap each placeholder for one marker character, so its words never reach a rule or the layout."""
+    """Swap each placeholder or typed "TBD" for one marker character, so its words never reach a rule or the layout."""
     found: list[str] = []
 
     def replace(match: re.Match[str]) -> str:
         found.append(re.sub(r"\s+", " ", match.group(0)))
         return chr(_FIRST_MARK + len(found) - 1)
 
-    return PLACEHOLDER.sub(replace, _MARK.sub("", text)), found
+    return _OPEN.sub(replace, _MARK.sub("", text)), found
 
 
 def drop_marks(text: str) -> str:
@@ -137,7 +149,7 @@ def has_mark(text: str) -> bool:
 # Answers
 
 _UNDECIDED = re.compile(
-    r"\b(?:tbd|tbc|tba|todo|fixme|to be (?:decided|confirmed|determined|defined|agreed|discussed|announced)|undecided|not (?:yet )?(?:sure|decided|known|defined)|unsure|"
+    r"\b(?:tbd|tbc|tba|todo(?!\s+(?:list|item|app|task|note)s?\b)|fixme|to be (?:decided|confirmed|determined|defined|agreed|discussed|announced)|undecided|not (?:yet )?(?:sure|decided|known|defined)|unsure|"
     r"(?:don't|do not) know|no idea|(?:will|we'll|let's) (?:decide|see|discuss)|decide later|somehow|sometimes?|someday|(?:the|as) usual|in due course|at some point|in the near future|before long|"
     r"shortly|(?:a|some) (?:short|long|little) (?:time|while)|(?:a few|several|some|a couple of) (?:seconds?|minutes?|hours?|days?|weeks?|months?|times?)|n/a)\b",
     re.I,
