@@ -45,6 +45,7 @@ RULE_BY_TITLE = {
     "Post-reset session behavior is undefined": "auto_login",
     "Public link lifecycle is incomplete": "public_link",
     "No hard requirements detected": "no_hard_rules",
+    "An open question is still unanswered": "open_question",
 }
 
 

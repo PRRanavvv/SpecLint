@@ -7,14 +7,15 @@ those are listed as "worth checking", cost no points and never stop a spec from 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 
 from .clauses import Clause, NounPhrase, event_subject, noun_phrase
 from .contradictions import canonical, find_conflicts
+from .decisions import Ask, asks_for, is_answer, same_label
 from .models import IssueType, Severity, Strictness
 from .statements import Statement
-from .words import BROAD_PEOPLE, INTRANSITIVE, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VERBS, is_person, participle
+from .words import BROAD_PEOPLE, INTRANSITIVE, MEASURED, QUALITY, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VAGUE_BEFORE_NOUN, VAGUE_MANNER, VAGUE_PREDICATE, VERBS, is_person, participle
 
 
 @dataclass
@@ -22,10 +23,11 @@ class Spec:
     title: str
     statements: list[Statement]  # in scope only
     clauses: list[Clause]
+    decisions: list[Statement] = field(default_factory=list)  # answered or open lines from the Decisions section
 
     def __post_init__(self) -> None:
         self.text = " ".join(_sentence(statement.text) for statement in self.statements).lower()
-        self.by_index = {statement.index: statement for statement in self.statements}
+        self.by_index = {statement.index: statement for statement in [*self.decisions, *self.statements]}
         self.grants = [clause for clause in self.clauses if clause.grants_action]
         # What people may do, plus what the system does on its own.
         self.actions = self.grants + [
@@ -60,13 +62,47 @@ class Finding:
     fix: str
     question: str
     sure: bool = True
+    gaps: tuple[str, ...] = ()  # which parts are missing, for rules that check several
+    words: str = ""  # the wording at fault
+    asks: list[Ask] = field(default_factory=list)  # what is still undecided
 
 
 def collect(spec: Spec, strictness: Strictness) -> list[Finding]:
     findings = [finding for check in CHECKS for finding in check(spec)]
     if strictness == Strictness.ruthless:
         findings.extend(_no_hard_rules(spec))
-    return findings
+    return _settle(findings, spec, strictness)
+
+
+def _settle(findings: list[Finding], spec: Spec, strictness: Strictness) -> list[Finding]:
+    """Drop what the Decisions section answers, and report every question that is still open."""
+    answers = {same_label(line.label): line for line in spec.decisions}
+    kept: list[Finding] = []
+    covered: set[str] = set()
+    for finding in findings:
+        asks = asks_for(finding.rule, finding.question, finding.gaps, [spec.by_index[index].stated for index in finding.statements], finding.words)
+        finding.asks = [ask for ask in asks if not ((line := answers.get(same_label(ask.label))) and not line.questions and is_answer(line.text, ask.kind))]
+        if asks and not finding.asks:
+            continue
+        covered |= {same_label(ask.label) for ask in finding.asks} if finding.sure else set()
+        vague = [line.text for ask in finding.asks if (line := answers.get(same_label(ask.label))) and line.text and not line.questions]
+        if vague:
+            finding.why = f'{finding.why} The answer "{vague[0]}" is too vague to settle it.'
+        kept.append(finding)
+    if strictness != Strictness.ruthless:
+        covered.add(same_label("Mandatory rules"))  # only asked in ruthless mode
+    kept.extend(_open_question(line) for line in spec.decisions if not line.settled and same_label(line.label) not in covered)
+    kept.extend(_open_question(statement) for statement in spec.statements if statement.questions)
+    return kept
+
+
+def _open_question(statement: Statement) -> Finding:
+    return Finding(
+        "open_question", IssueType.ambiguity, Severity.medium, "An open question is still unanswered", (statement.index,),
+        "This part is marked as undecided, so nobody can build or test it yet.",
+        "Replace the brackets with the answer, or delete the line if it is settled somewhere else.",
+        "What is the answer to this question?",
+    )
 
 
 # Who does what
@@ -109,33 +145,20 @@ def _actor(spec: Spec) -> Iterator[Finding]:
 
 # Claims nobody can test
 
-MEASURED = re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hours?|days?|%|percent|clicks?|steps?|taps?)(?!\w)", re.I)
-QUALITY = "fast|quick|easy|simple|intuitive|seamless|modern|smooth|responsive|reliable|secure|safe|robust|scalable|efficient|flexible|friendly|user-friendly|clean|nice|good|great|smart|convenient|powerful|performant|lightweight|appropriate|reasonable|relevant|normal|beautiful|elegant|sensible|suitable|timely"
-VAGUE_PREDICATE = re.compile(
-    rf"\b(?:be|is|are|feels?|looks?|seems?|stays?|remains?|loads?|works?|runs?|responds?|becomes?|make (?:it|this|them)|keep (?:it|this|them)|and|or|as|very|really|more|so|too|{QUALITY}),?\s+"
-    rf"(?:(?:very|really|more|as|so|super|reasonably|fairly|pretty|and|or)\s+)*(?P<word>{QUALITY})(?=\s*(?:$|[.,;:!?)]|\b(?:and|or|to|for|enough|but|when|while|on|in|at|with|as|even)\b))",
-    re.I,
-)
-VAGUE_MANNER = re.compile(
-    r"\b(?P<word>quickly|easily|seamlessly|smoothly|efficiently|reliably|securely|intuitively|promptly|soon|eventually|maybe|probably|possibly|perhaps|hopefully|"
-    r"periodically|occasionally|asap|as soon as possible|in a timely (?:manner|fashion)|(?:as|when|whenever|where|if) (?:needed|necessary|appropriate|possible)|"
-    r"some time|a while|etc|and so on)\b",
-    re.I,
-)
-VAGUE_BEFORE_NOUN = re.compile(r"\b(?P<word>reasonable|appropriate|user-friendly|intuitive|seamless|relevant|sensible|suitable|timely|modern)\s+[a-z]", re.I)
 MAYBE_VAGUE = re.compile(r"(?<!^)\b(?P<word>simple|quick|fast|easy|nice|good|efficient|flexible|friendly|convenient|powerful)\s+[a-z]")
 FILE_TYPES = re.compile(r"\b(?:common|various|standard|popular|usual|typical|most|all major)\s+(?:file|image|document|video|audio|media)?\s*(?:types?|formats?)\b", re.I)
 
 
 def _vague(spec: Spec) -> Iterator[Finding]:
     for statement in spec.statements:
-        text = re.sub(r"\"[^\"]*\"|“[^”]*”|\bso that\b.*|\bin order to\b.*", " ", statement.quote).strip()
+        text = re.sub(r"\"[^\"]*\"|“[^”]*”|\bso that\b.*|\bin order to\b.*", " ", statement.stated).strip()
         if FILE_TYPES.search(text):
             yield Finding(
                 "file_types", IssueType.unverifiable_claim, Severity.medium, "Supported file types are undefined", (statement.index,),
                 f"'{FILE_TYPES.search(text).group(0)}' can mean a different list to every reader.",
                 "List the allowed MIME types or extensions, the maximum size, and what people see for an unsupported file.",
                 "Which exact file types are supported or rejected?",
+                words=FILE_TYPES.search(text).group(0),
             )
         if MEASURED.search(text) or statement.kind == "given":
             continue
@@ -154,7 +177,7 @@ def _vague(spec: Spec) -> Iterator[Finding]:
             f"{_join([repr(word) for word in words])} cannot be tested without a number or something a person can observe.",
             "Replace the wording with a limit, a time or a result that can be checked.",
             f"What exactly would count as {_join(words[:2], 'and')} here?" if sure else f"Is {words[0]!r} a requirement here, or just a description?",
-            sure=sure,
+            sure=sure, words=", ".join(words),
         )
 
 
@@ -182,7 +205,7 @@ def _pronoun(spec: Spec) -> Iterator[Finding]:
             f"'It' could mean the {_join(labels, 'or')}, and each reading leads to different behaviour.",
             "Repeat the noun instead of using 'it'.",
             f"Does 'it' mean the {_join(labels, 'or')}?",
-            sure=together,
+            sure=together, words=_join(labels, "or the"),
         )
 
 
@@ -532,7 +555,7 @@ EXPIRY = r"\b(?:expir\w+|valid for)\b[^.]{0,50}\b\d+\s*(?:minutes?|hours?|days?|
 def _reset(spec: Spec) -> Iterator[Finding]:
     if not spec.says(RESET_FLOW):
         return
-    once = spec.says(r"\b(?:one[- ]time|single[- ]use|used (?:only )?once|only once|can(?:not|'t) be reused|invalidated? after use)\b")
+    once = spec.says(r"\b(?:one[- ]time|single[- ]use|(?:used|works?|valid) (?:only )?once|only once|once (?:it|they) (?:has|have|is|are) (?:been )?used|can(?:not|'t) be reused|invalidated? after use)\b")
     replaced = spec.says(r"\b(?:new|latest|another|newer)\s+(?:reset )?(?:link|token|request)\b[^.]{0,80}\b(?:invalidates?|revokes?|replaces?|cancels?)\b|\b(?:invalidates?|revokes?|replaces?|cancels?)\b[^.]{0,80}\b(?:previous|older|old|earlier)\s+(?:reset )?(?:links?|tokens?|requests?)\b")
     if spec.says(r"\b(?:link|token)\b") and not (spec.says(EXPIRY) and once and replaced):
         yield Finding(
@@ -540,6 +563,7 @@ def _reset(spec: Spec) -> Iterator[Finding]:
             "A reset link gives access to an account. The spec does not fully say when it expires, whether it works once, and whether a new one replaces it.",
             "Give the exact expiry time, say whether the link works once, and whether a new request cancels older links.",
             "When does a reset link stop working?",
+            gaps=tuple(gap for gap, known in (("expiry", spec.says(EXPIRY)), ("once", once), ("replaced", replaced)) if not known),
         )
     neutral = spec.says(r"\b(?:same (?:response|message)|generic (?:response|message)|neutral (?:response|message)|whether or not|known and unknown|unknown (?:email|address)|(?:do(?:es)?|must) not (?:reveal|say)|without revealing|enumeration)\b")
     throttled = spec.says(r"\b(?:rate[- ]limit\w*|throttl\w*|cooldown|captcha|(?:requests?|emails?|times|attempts) (?:per|an|every|within an?) (?:minute|hour|day))\b")
@@ -550,6 +574,7 @@ def _reset(spec: Spec) -> Iterator[Finding]:
             "A reset form can reveal which email addresses have accounts unless the reply is the same for all of them.",
             "Show the same reply for known and unknown emails, and limit repeated requests.",
             "What does someone see when the email has no account?",
+            gaps=tuple(gap for gap, known in (("neutral", neutral), ("throttled", throttled)) if not known),
         )
 
 

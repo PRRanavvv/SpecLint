@@ -133,6 +133,22 @@ SLANG = {
 }
 SLANG_STATES = {"borked": "failed", "broken": "failed", "busted": "failed", "fried": "failed"}
 
+# Claims nobody can test, unless a measurement comes with them.
+MEASURED = re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hours?|days?|%|percent|clicks?|steps?|taps?)(?!\w)", re.I)
+QUALITY = "fast|quick|easy|simple|intuitive|seamless|modern|smooth|responsive|reliable|secure|safe|robust|scalable|efficient|flexible|friendly|user-friendly|clean|nice|good|great|smart|convenient|powerful|performant|lightweight|appropriate|reasonable|relevant|normal|beautiful|elegant|sensible|suitable|timely"
+VAGUE_PREDICATE = re.compile(
+    rf"\b(?:be|is|are|feels?|looks?|seems?|stays?|remains?|loads?|works?|runs?|responds?|becomes?|make (?:it|this|them)|keep (?:it|this|them)|and|or|as|very|really|more|so|too|{QUALITY}),?\s+"
+    rf"(?:(?:very|really|more|as|so|super|reasonably|fairly|pretty|and|or)\s+)*(?P<word>{QUALITY})(?=\s*(?:$|[.,;:!?)]|\b(?:and|or|to|for|enough|but|when|while|on|in|at|with|as|even)\b))",
+    re.I,
+)
+VAGUE_MANNER = re.compile(
+    r"(?<!/)\b(?P<word>quickly|easily|seamlessly|smoothly|efficiently|reliably|securely|intuitively|promptly|soon|eventually|maybe|probably|possibly|perhaps|hopefully|"
+    r"periodically|occasionally|asap|as soon as possible|in a timely (?:manner|fashion)|(?:as|when|whenever|where|if) (?:needed|necessary|appropriate|possible)|"
+    r"some time|a while|etc|and so on|(?:fast|quick)(?=\s*(?:$|[.;!?])))\b(?!/)",
+    re.I,
+)
+VAGUE_BEFORE_NOUN = re.compile(r"\b(?P<word>reasonable|appropriate|user-friendly|intuitive|seamless|relevant|sensible|suitable|timely|modern)\s+[a-z]", re.I)
+
 # Different verbs for the same change, so that "remove a file" and "delete a file" can be compared.
 SAME_ACTION = {
     "erase": "delete", "discard": "delete", "purge": "delete", "nuke": "delete", "remove": "delete", "modify": "edit",

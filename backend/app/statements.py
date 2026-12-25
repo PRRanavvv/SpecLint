@@ -9,12 +9,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
+from .decisions import SECTION, drop_marks, has_mark, is_answer, kind_of, lift, put_back, read_line
+
 BULLET = re.compile(r"^(?P<indent>\s*)(?:[-*+•‣◦▪·–—]|\(?(?:\d{1,3}(?:\.\d{1,3})*|[a-zA-Z]|[ivx]{1,4})[.)])\s+(?:\[[ xX]\]\s*)?(?P<body>\S.*)$")
 HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<body>.+?)\s*#*$")
 BOLD_LINE = re.compile(r"^\s*(\*\*|__)(?P<body>[^*_]+)\1:?\s*$")
 GHERKIN_BLOCK = re.compile(r"^\s*(?:Feature|Scenario(?: Outline)?|Background|Example|Rule):\s*(?P<body>.*)$", re.I)
 GHERKIN_STEP = re.compile(r"^\s*(?P<word>Given|When|Then|And|But)\b\s+(?P<body>\S.*)$", re.I)
 INLINE_GHERKIN = re.compile(r"^Given\s+(?P<given>.+?),?\s+when\s+(?P<when>.+?),?\s+then\s+(?P<then>.+)$", re.I)
+LABEL = re.compile(r"^([A-Z][\w /-]{1,30}):\s+(?=\S)")
+GENERATED = re.compile(r"^Primary (?:actor|object): [^.]+\.$")  # the two lines a rewrite puts on top
+GENERIC_SECTION = re.compile(r"^(?:(?:functional|business|user|general) )?(?:requirements?|rules?|features?|details?|scope|notes?|criteria|acceptance criteria|decisions|summary|overview)$", re.I)
 TABLE_RULE = re.compile(r"^\s*\|?[\s:|-]+\|[\s:|-]*$")
 
 OUT_OF_SCOPE = re.compile(r"^(?:explicitly )?(?:out[- ]of[- ]scope|not in scope|non[- ]?goals?|not included|won't do|excluded|future (?:work|ideas|versions?)|later)\b", re.I)
@@ -36,12 +41,23 @@ WRAPS_ON = re.compile(r"(?:,|\b(?:a|an|the|of|to|and|or|in|on|at|for|with|by|fro
 class Statement:
     text: str  # complete enough to parse alone, including any inherited lead-in
     quote: str  # what the author wrote on this line, used as evidence
-    kind: str = "text"  # text, given, when or then
+    kind: str = "text"  # text, given, when, then or decision
     section: str = ""
     in_scope: bool = True
     background: bool = False  # explains the problem and does not state a requirement
     scenario: int | None = None
     index: int = field(default=-1, compare=False)
+    questions: tuple[str, ...] = ()  # "[Decide: ...]" placeholders on this line
+    label: str = ""  # for a line in the Decisions section, what it decides
+
+    @property
+    def stated(self) -> str:
+        """The original wording without its open questions."""
+        return drop_marks(lift(self.quote)[0])
+
+    @property
+    def settled(self) -> bool:
+        return self.kind == "decision" and not self.questions and is_answer(self.text, kind_of(self.label))
 
 
 @dataclass
@@ -53,6 +69,21 @@ class _Line:
 
 
 def split_statements(spec_text: str) -> list[Statement]:
+    marked, questions = lift(spec_text)
+    statements = _split(marked)
+    seen = "".join(statement.quote for statement in statements)
+    # A question in a heading, a label or a table header belongs to no requirement, but it is still open.
+    statements.extend(Statement("", mark, section="") for mark in re.findall("[\ue000-\uf8ff]", marked) if mark not in seen)
+    for index, statement in enumerate(statements):
+        statement.index = index
+        if questions:
+            statement.questions = tuple(put_back(mark, questions) for mark in statement.quote if has_mark(mark))
+            statement.text, statement.quote = drop_marks(statement.text), put_back(statement.quote, questions)
+            statement.section, statement.label = drop_marks(statement.section), put_back(statement.label, questions)
+    return statements
+
+
+def _split(spec_text: str) -> list[Statement]:
     statements: list[Statement] = []
     section = ""
     in_scope, background = True, False
@@ -81,6 +112,9 @@ def split_statements(spec_text: str) -> list[Statement]:
             statements.append(Statement(body, body, last_step, section, in_scope, background, scenario))
             continue
 
+        if section.lower() == SECTION.lower() and (decision := read_line(body)):
+            statements.append(Statement(decision[1], body, "decision", section, label=decision[0]))
+            continue
         if line.kind == "row":
             statements.append(Statement(f"{line.word} {body}", body, "text", section, in_scope, background))
             continue
@@ -90,7 +124,9 @@ def split_statements(spec_text: str) -> list[Statement]:
             lead_ins = []
         has_children = bool(following and following.kind == "bullet" and (line.kind == "plain" or following.indent > line.indent))
         inherited = lead_ins[-1][1] if lead_ins else ""
-        if has_children and (lead_in := _lead_in(body)) is not None:
+        above = lines[position - 1] if position else None
+        in_a_list = line.kind == "plain" and above and above.kind == "plain" and len(body.split()) >= 4 and not body.endswith(":")
+        if has_children and not in_a_list and (lead_in := _lead_in(body)) is not None:
             if not lead_in and OUT_OF_SCOPE.match(body):
                 in_scope = False
             depth = -1 if line.kind == "plain" else line.indent
@@ -104,11 +140,11 @@ def split_statements(spec_text: str) -> list[Statement]:
             background = bool(CONTEXT.match(section))
             continue
 
-        label = re.match(r"^([A-Z][\w /-]{1,30}):\s+(?=\S)", body)
+        label = LABEL.match(body)
         scoped = in_scope and not (label and OUT_OF_SCOPE.match(label.group(1)))
         for sentence in _sentences(body):
             quote = sentence
-            if label and sentence.startswith(label.group(0)) and _reads_alone(sentence[label.end() :]):
+            if (label := LABEL.match(sentence)) and _reads_alone(sentence[label.end() :]):
                 sentence = sentence[label.end() :]
             if inline := INLINE_GHERKIN.match(sentence):
                 scenario += 1
@@ -118,9 +154,6 @@ def split_statements(spec_text: str) -> list[Statement]:
                 continue
             text = _attach(inherited, sentence) if inherited else _attach_role(section, sentence, line.kind)
             statements.append(Statement(text, quote, "text", section, scoped, background))
-
-    for index, statement in enumerate(statements):
-        statement.index = index
     return statements
 
 
@@ -131,7 +164,7 @@ def _classify(spec_text: str) -> list[_Line]:
     lines: list[_Line] = []
     columns: list[str] = []
     for position, raw in enumerate(raw_lines):
-        if not raw.strip() or raw.strip().startswith("```") or TABLE_RULE.match(raw) or re.fullmatch(r"\s*([-*_=]\s?){3,}", raw):
+        if not raw.strip() or GENERATED.match(raw.strip()) or raw.strip().startswith("```") or TABLE_RULE.match(raw) or re.fullmatch(r"\s*([-*_=]\s?){3,}", raw):
             lines.append(_Line("blank", ""))
         elif match := HEADING.match(raw) or GHERKIN_BLOCK.match(raw):
             lines.append(_Line("heading", match.group("body")))
@@ -203,7 +236,7 @@ def _attach(lead_in: str, item: str) -> str:
 
 def _attach_role(section: str, sentence: str, kind: str) -> str:
     """Under a heading such as "Admins", the bullet "can invite members" is about admins."""
-    if kind == "bullet" and section and len(section.split()) <= 3 and MODAL_START.match(sentence):
+    if kind == "bullet" and section and len(section.split()) <= 3 and not GENERIC_SECTION.match(section) and MODAL_START.match(sentence):
         return f"{section} {sentence[0].lower()}{sentence[1:]}"
     return sentence
 
@@ -219,12 +252,13 @@ def _reads_alone(text: str) -> bool:
 
 def _sentences(text: str) -> list[str]:
     pieces: list[str] = []
-    for piece in re.split(r"(?<=[.!?])[\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9])", text):
+    ends = [match.end() for match in re.finditer(r"[.!?][\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9\ue000-\uf8ff])", text)]
+    for piece in (text[start:end].strip() for start, end in zip([0, *ends], [*ends, len(text)])):
         if pieces and ABBREVIATION.search(pieces[-1]):
             pieces[-1] = f"{pieces[-1]} {piece}"
         else:
             pieces.append(piece)
-    return [piece.strip() for piece in pieces if re.search(r"\w", piece)]
+    return [piece for piece in pieces if re.search(r"\w", piece) or has_mark(piece)]
 
 
 def _clean(text: str) -> str:
@@ -232,3 +266,22 @@ def _clean(text: str) -> str:
     text = re.sub(r"(\*\*|__|`)", "", text)
     text = re.sub(r"(?<!\w)[*_](\S[^*_]*\S|\S)[*_](?!\w)", r"\1", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def one_per_line(spec_text: str) -> str | None:
+    """Turn plain prose into bullets, word for word. None when the text has a layout of its own to keep."""
+    raw_lines = spec_text.split("\n")
+    marked, questions = lift("\n".join(raw_lines))
+    lines = _join_wrapped(_classify(marked))
+    plain = [line for line in lines if line.kind != "blank"]
+    if any(line.kind != "plain" or line.body.endswith(":") for line in plain) or any(GENERATED.match(raw.strip()) for raw in raw_lines):
+        return None
+    if any((label := LABEL.match(line.body)) and OUT_OF_SCOPE.match(label.group(1)) for line in plain):
+        return None
+    bullets = "\n".join(f"- {sentence}" for line in plain for sentence in _sentences(re.sub(r"\s+", " ", line.body)))
+    return put_back(bullets, questions)
+
+
+def reads_as_rule(statement: Statement) -> bool:
+    """"The agent sees an error" can stand alone; "30 minutes" and "yes, they must" cannot."""
+    return kind_of(statement.label) not in {"rule", "thing"} and not re.match(r"(?:yes|no|it|they|he|she|this|that)\b", statement.text, re.I) and _reads_alone(statement.text)

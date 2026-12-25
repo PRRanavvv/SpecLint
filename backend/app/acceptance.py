@@ -60,6 +60,8 @@ def plan_tests(spec: Spec, primary: Clause | None, findings: list[tuple[Finding,
         vague = any(finding.rule == "vague" and statement.index in finding.statements for finding, _ in findings)
         _statement_tests(statement, clauses, primary, exclusive, plan, vague)
         exclusive = next((clause for clause in clauses if clause.exclusive and clause.object), exclusive)
+    for statement in decided(spec):
+        _quoted_test(statement, plan)
     for finding, issue_id in findings:
         _gap_test(finding, issue_id, spec, primary, plan)
     return plan
@@ -71,22 +73,29 @@ def trace(spec: Spec, plan: TestPlan, findings: list[Finding], source: list[Stat
         for statement in finding.statements:
             questions.setdefault(statement, []).append(finding.question)
     rows = _requirement_rows(spec.statements)
+    extra = [(statement, plan.by_statement.get(statement.index, []), []) for statement in decided(spec)]
     if source is None:
         links = {statement.index: (plan.by_statement.get(statement.index, []), questions.get(statement.index, [])) for statement in rows}
     else:
         rows = _requirement_rows([statement for statement in source if statement.in_scope])
         links = _match_source(rows, spec, plan, questions)
     return [
-        TraceItem(requirement=f"R{number}: {compact_quote(statement.quote)}", tests=links[statement.index][0], open_questions=links[statement.index][1][:3])
-        for number, statement in enumerate(rows, start=1)
+        TraceItem(requirement=f"R{number}: {compact_quote(statement.quote)}", tests=tests, open_questions=open_questions[:3])
+        for number, (statement, tests, open_questions) in enumerate([*((row, *links[row.index]) for row in rows), *extra], start=1)
     ]
+
+
+def decided(spec: Spec) -> list[Statement]:
+    """Answers such as "Link expiry: 30 minutes" that are not sentences of their own."""
+    read = {statement.index for statement in spec.statements}
+    return [statement for statement in spec.decisions if statement.settled and statement.index not in read]
 
 
 def _requirement_rows(statements: list[Statement]) -> list[Statement]:
     outcomes = {statement.scenario for statement in statements if statement.kind == "then"}
     return [
         statement for statement in statements
-        if not statement.background and (statement.kind in {"text", "then"} or statement.kind == "when" and statement.scenario not in outcomes)
+        if statement.text and statement.kind != "decision" and not statement.background and (statement.kind in {"text", "then"} or statement.kind == "when" and statement.scenario not in outcomes)
     ]
 
 

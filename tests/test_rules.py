@@ -55,3 +55,30 @@ def test_a_device_is_not_a_person(device):
 ])
 def test_online_after_the_object_is_not_part_of_its_name(sentence, thing):
     assert analyze_spec("Check", sentence).reading.object == thing
+
+
+@pytest.mark.parametrize("text", ["Drafts should sync fast.", "The list must refresh quick.", "Replies need to arrive fast"])
+def test_fast_after_a_verb_is_vague(text):
+    assert "Unverifiable language needs a measurable target" in _titles(f"Tutors can view drafts. {text}")
+
+
+@pytest.mark.parametrize("text", ["Tutors can answer yes/no/maybe.", "Tutors can pick fast/slow playback.", "Tutors can use the fast lane."])
+def test_a_choice_between_options_is_not_vague(text):
+    assert "Unverifiable language needs a measurable target" not in _titles(text)
+
+
+@pytest.mark.parametrize("text", ["A link works once.", "Each link can be used once.", "The link is valid once.", "The link stops working once it has been used."])
+def test_a_link_that_works_once_is_not_asked_about_again(text):
+    report = analyze_spec("Check", f"Tutors can request a password reset link. {text}")
+    assert "Link reuse" not in report.rewritten_spec and "Link expiry" in report.rewritten_spec
+
+
+def test_asking_for_something_is_requesting_it():
+    report = analyze_spec("Check", "Tenants can ask for a parking permit. The caretaker approves the request.")
+    assert (report.reading.actor, report.reading.object) == ("tenant", "parking permit")
+    assert report.acceptance_tests[0].when == "the tenant asks for a parking permit"
+
+
+def test_a_limit_is_not_something_people_try_to_do():
+    report = analyze_spec("Check", "Tenants sign in with a badge. Failed attempts should be limited.")
+    assert "tries to limit" not in report.rewritten_spec

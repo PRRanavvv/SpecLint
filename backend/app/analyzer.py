@@ -6,12 +6,13 @@ contradictions.py) -> score, acceptance tests and traceability (acceptance.py).
 
 from __future__ import annotations
 
+from dataclasses import replace
 import re
 
 from .acceptance import plan_tests, trace
-from .clauses import Clause, parse
+from .clauses import Clause, noun_phrase, parse
+from .decisions import PLACEHOLDER, same_label, with_questions
 from .models import (
-    AcceptanceTest,
     CategoryDoc,
     EdgeCase,
     ExtractedIntent,
@@ -28,7 +29,7 @@ from .models import (
 )
 from .rules import FAILURE, HARD_RULE, Finding, Spec, collect
 from .severity_config import adjusted_severity, calibration_for, domain_note
-from .statements import split_statements
+from .statements import Statement, one_per_line, reads_as_rule, split_statements
 from .text_utils import compact_quote, stable_id
 from .words import SLANG, SLANG_STATES, SYSTEM_NOUNS, participle, singular
 
@@ -134,12 +135,20 @@ def analyze_spec(
 ) -> SpecAnalysisResponse:
     domain = ProjectDomain(domain)
     overlays = risk_overlays or []
-    statements = [statement for statement in split_statements(spec_text) if statement.in_scope]
-    clauses = parse(statements)
-    _validate(spec_text, clauses)
-    spec = Spec(title.strip(), statements, clauses)
+    title = PLACEHOLDER.sub("", title)
+    everything = split_statements(spec_text)
+    decisions = [statement for statement in everything if statement.kind == "decision"]
+    # An answer written as a full sentence is a requirement like any other.
+    statements = [
+        replace(statement, kind="text") if statement.kind == "decision" else statement
+        for statement in everything
+        if statement.in_scope and (statement.kind != "decision" or statement.settled and reads_as_rule(statement))
+    ]
+    clauses = parse([statement for statement in statements if statement.text])
+    _validate(PLACEHOLDER.sub(" ", spec_text), clauses)
+    spec = Spec(title.strip(), statements, clauses, decisions)
     primary = _primary_clause(spec)
-    reading = _read(spec, primary)
+    reading = _with_answers(_read(spec, primary), spec)
 
     findings = _dedupe(collect(spec, strictness))
     issues = [(finding, _issue(finding, spec)) for finding in findings if finding.sure]
@@ -171,7 +180,7 @@ def analyze_spec(
         edge_cases=edge_cases,
         acceptance_tests=plan.tests,
         traceability=trace(spec, plan, [finding for finding, _ in issues], source),
-        rewritten_spec=_rewrite(title, intent, scored, edge_cases, plan.tests, reading),
+        rewritten_spec=_rewrite(title, spec_text, everything, sorted((finding for finding, _ in issues), key=_urgency), reading),
     )
 
 
@@ -227,6 +236,16 @@ def _read(spec: Spec, clause: Clause | None) -> Reading:
     )
 
 
+def _with_answers(reading: Reading, spec: Spec) -> Reading:
+    """Take "Who does this: store managers" from the Decisions section when the rules do not say."""
+    for part, label in (("actor", "who does this"), ("object", "what this applies to")):
+        line = next((line for line in spec.decisions if same_label(line.label) == label and line.settled), None)
+        phrase = noun_phrase(line.text) if line and not getattr(reading, part) else None
+        if phrase and phrase.label:
+            reading = reading.model_copy(update={part: phrase.label, "certain": True, "note": None})
+    return reading
+
+
 def _acted(clause: Clause) -> str:
     return participle(clause.verb)
 
@@ -279,6 +298,10 @@ def _dedupe(findings: list[Finding]) -> list[Finding]:
             seen.add((finding.title, finding.statements))
             unique.append(finding)
     return unique
+
+
+def _urgency(finding: Finding) -> int:
+    return [Severity.critical, Severity.high, Severity.medium, Severity.low].index(finding.severity)
 
 
 def _sort_issues(issues: list[SpecIssue]) -> list[SpecIssue]:
@@ -397,45 +420,33 @@ def _edge_cases(issues: list[SpecIssue], reading: Reading) -> list[EdgeCase]:
     return found or [EdgeCase(title="Nothing to show", scenario=f"There is no {thing} yet.", expected_behavior="An empty state explains what to do next.")]
 
 
-def _rewrite(
-    title: str,
-    intent: ExtractedIntent,
-    issues: list[SpecIssue],
-    edge_cases: list[EdgeCase],
-    tests: list[AcceptanceTest],
-    reading: Reading,
-) -> str:
-    # Only the names come from the new parser. Keeping every original fact is a separate change.
-    actor = reading.actor or "[Decide: who does this]"
-    thing = reading.object or "[Decide: what the action applies to]"
-    lines = [
-        f"# {title.strip() or 'Rewritten Spec'}",
-        "",
-        f"Primary actor: {actor}.",
-        f"Primary object: {thing}.",
-        f"Allowed actions: {', '.join(intent.actions[:4]) or reading.action or '[Decide: what they can do]'}.",
-        "",
-        "Rules:",
-    ]
-    if intent.explicit_rules:
-        lines.extend(f"- {rule}" for rule in intent.explicit_rules[:5])
-    else:
-        lines.append(f"- Only an explicitly authorized {actor} can act on the {thing}.")
-    present = {issue.type for issue in issues}
-    for kind, rule in (
-        (IssueType.permission_gap, "Roles outside the allowed set cannot perform the action and receive a clear denial."),
-        (IssueType.consent_gap, "Receiving parties must accept before ownership, access, role, or billing responsibility changes."),
-        (IssueType.lifecycle_gap, "The feature must define valid states, terminal states, and retry or expiry behavior."),
-        (IssueType.data_constraint_gap, "Invalid, duplicate, unauthorized, or oversized input must be rejected before persistence."),
-        (IssueType.failure_mode_gap, "Failures must leave the system in a consistent state and expose a retry or recovery path."),
-    ):
-        if kind in present:
-            lines.append(f"- {rule}")
-    lines.extend(["", "Acceptance criteria:"])
-    lines.extend(f"- Given {test.given}, when {test.when}, then {test.then}." for test in tests[:5])
-    lines.extend(["", "Edge cases:"])
-    lines.extend(f"- {case.title}: {case.expected_behavior}" for case in edge_cases[:5])
-    return "\n".join(lines)
+MAX_SPEC_LENGTH = 12000  # a rewrite must fit back into the request it came from
+
+
+def _rewrite(title: str, spec_text: str, statements: list[Statement], findings: list[Finding], reading: Reading) -> str:
+    """The original sentences, one requirement per line, followed by the questions nobody has answered.
+
+    Nothing is added except questions, so the score stays where it was until one of them is answered.
+    """
+    text = spec_text.strip()
+    asks = [ask for finding in findings for ask in finding.asks]
+    if not asks:
+        return text
+    asked = {same_label(statement.label) for statement in statements if statement.kind == "decision"}
+    body = _as_list(title, text, statements, reading) or text
+    return with_questions(body, asks, asked, MAX_SPEC_LENGTH)
+
+
+def _as_list(title: str, text: str, statements: list[Statement], reading: Reading) -> str | None:
+    bullets = one_per_line(text)
+    if bullets is None:
+        return None
+    heading = [f"# {title.strip()}", ""] if title.strip() and title.strip().lower() != "untitled spec" else []
+    summary = [f"Primary {part}: {name}." for part, name in (("actor", reading.actor), ("object", reading.object)) if name and "." not in name and reading.certain]
+    listed = "\n".join([*heading, *summary, *([""] if summary else []), "## Requirements", bullets])
+    # Bullets must say exactly what the prose said; if a sentence would be read differently, keep the prose.
+    before, after = ([(item.text, item.quote, item.kind, item.in_scope, item.background) for item in version] for version in (statements, split_statements(listed)))
+    return listed if before == after and len(listed) <= MAX_SPEC_LENGTH else None
 
 
 # Noise detection

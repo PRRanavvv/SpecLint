@@ -50,7 +50,7 @@ OBJECT_AFTER_PREPOSITION = {
     "sign up": {"for"}, "subscribe": {"to"}, "apply": {"for"}, "search": {"for"}, "reply": {"to"}, "respond": {"to"},
     "comment": {"on"}, "vote": {"for", "on", "in"}, "listen": {"to"}, "opt out": {"of"}, "opt in": {"to"}, "log in": {"to", "into"},
     "sign in": {"to", "into"}, "register": {"for"}, "enrol": {"in", "on", "for"}, "enroll": {"in", "for"}, "participate": {"in"},
-    "pay": {"for"}, "switch": {"to", "between"}, "navigate": {"to"}, "react": {"to"}, "unsubscribe": {"from"}, "donate": {"to"},
+    "pay": {"for"}, "ask": {"for"}, "switch": {"to", "between"}, "navigate": {"to"}, "react": {"to"}, "unsubscribe": {"from"}, "donate": {"to"},
     "connect": {"to"}, "chat": {"with"}, "upgrade": {"to"}, "downgrade": {"to"}, "look": {"for", "at"}, "browse": {"through"},
     "bid": {"on"}, "check in": {"to", "for"}, "check out": {"of"}, "wait": {"for"}, "click": {"on"}, "tap": {"on"}, "agree": {"to"},
 }

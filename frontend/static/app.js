@@ -480,7 +480,7 @@ function isReportStale() {
 
 function isUsingRewrite() {
   const specText = currentSpecText();
-  const generatedDraft = specText.startsWith("# ") && specText.includes("Primary actor:") && specText.includes("Acceptance criteria:");
+  const generatedDraft = specText.includes("\n## Decisions\n");
   return Boolean(state.report?.rewritten_spec && (specText === state.report.rewritten_spec.trim() || generatedDraft));
 }
 
@@ -1270,12 +1270,14 @@ function renderMarkdown(markdown) {
   let html = "";
   let inList = false;
   for (const line of lines) {
-    if (line.startsWith("# ")) {
+    const heading = line.match(/^(#{1,6}) (.*)$/);
+    if (heading) {
       if (inList) {
         html += "</ul>";
         inList = false;
       }
-      html += `<h3>${escapeHtml(line.slice(2))}</h3>`;
+      const tag = heading[1].length === 1 ? "h3" : "h4";
+      html += `<${tag}>${escapeHtml(heading[2])}</${tag}>`;
     } else if (line.startsWith("- ")) {
       if (!inList) {
         html += "<ul>";
