@@ -282,7 +282,7 @@ def test_prose_becomes_one_requirement_per_line():
     assert rewrite == (
         "# Publishing\n\nPrimary actor: editor.\nPrimary object: article.\n\n## Requirements\n"
         "- Editors can publish an article.\n- Published articles are visible to everyone.\n\n"
-        "## Decisions\n- If it fails: [Decide: what should happen if someone tries to publish the article and it fails?]"
+        "## Decisions\n- If it fails: [Decide: what happens if the article can't be published]"
     )
 
 

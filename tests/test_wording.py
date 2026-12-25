@@ -139,3 +139,17 @@ def test_a_story_is_retold_about_the_person():
 ])
 def test_an_instruction_becomes_a_result(text, outcome):
     assert outcome in [then for *_, then in _tests(text)]
+
+
+@pytest.mark.parametrize(("text", "question"), [
+    ("Tutors can upload a worksheet.", "What happens if the worksheet can't be uploaded?"),
+    ("Tutors can hand over a class to a colleague.", "What happens if the class can't be handed over?"),
+    ("Tutors can invite their assistants.", "What happens if the assistant can't be invited?"),
+    ("Drivers can pay for a permit.", "What happens if someone can't pay for the permit?"),
+    ("Readers can subscribe to a magazine.", "What happens if someone can't subscribe to the magazine?"),
+    ("Residents can vote in a survey.", "What happens if someone can't vote in the survey?"),
+    ("Accountants can pay an invoice.", "What happens if the invoice can't be paid?"),
+])
+def test_the_failure_question_sounds_natural(text, question):
+    issue = next(issue for issue in analyze_spec("Check", text).issues if issue.title == "Failure behavior is not specified")
+    assert issue.test_prompt == question

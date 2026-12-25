@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 import re
 
-from .clauses import Clause, NounPhrase, event_subject, noun_phrase
+from .clauses import OBJECT_AFTER_PREPOSITION, Clause, NounPhrase, event_subject, noun_phrase
 from .contradictions import canonical, find_conflicts
 from .decisions import Ask, asks_for, is_answer, same_label
 from .models import IssueType, Severity, Strictness
@@ -431,11 +431,11 @@ def _failure(spec: Spec) -> Iterator[Finding]:
     where = clause.statement if delivered is None else delivered
     clause = next((item for item in known or changing if item.statement == where), None)
     if clause is None:
-        question = "What should happen if the message is never delivered?"
+        question = "What happens if the message is never delivered?"
     elif clause.object:
-        question = f"What should happen if someone tries to {clause.verb} {_the(clause.object)} and it fails?"
+        question = f"What happens if {_cannot(clause)}?"
     else:
-        question = "What should people see when this fails?"
+        question = "What happens if this fails?"
     yield Finding(
         "failure", IssueType.failure_mode_gap, Severity.medium, "Failure behavior is not specified", (where,),
         "Only the successful path is described. Nothing says what happens when it does not work.",
@@ -443,6 +443,15 @@ def _failure(spec: Spec) -> Iterator[Finding]:
         question,
         sure=bool(known),
     )
+
+
+def _cannot(clause: Clause) -> str:
+    """"the reset link can't be sent", or "someone can't pay for the permit"."""
+    links = OBJECT_AFTER_PREPOSITION.get(clause.verb, ())
+    written = re.search(rf"\b{re.escape(clause.verb.split()[0])}\w*(?: \w+)? (?P<link>{'|'.join(sorted(links))})\b", clause.text, re.I) if links and not clause.passive else None
+    if written:
+        return f"someone can't {clause.verb} {written.group('link').lower()} the {clause.object.label}"
+    return f"the {clause.object.label} can't be {_done(clause.verb)}"
 
 
 CONTROLS = (

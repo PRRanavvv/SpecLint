@@ -80,6 +80,7 @@ _LINE = re.compile(r'^(?P<label>"[^"]*" (?:in|or) "[^"]*"|[A-Z][\w\' ]{2,40}):\s
 def asks_for(rule: str, question: str, gaps: tuple[str, ...], quotes: list[str], words: str = "") -> list[Ask]:
     """The questions that settle one issue."""
     own = question[:1].lower() + question[1:]
+    own = own.rstrip("?") if own.startswith("what happens if") else own
     first = _short_quote(quotes[0]) if quotes else ""
     if rule == "vague":
         shared = asks_for("reset_link", question, gaps, quotes) if gaps else []  # one gap, one question
