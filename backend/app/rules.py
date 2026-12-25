@@ -30,9 +30,13 @@ class Spec:
         # What people may do, plus what the system does on its own.
         self.actions = self.grants + [
             clause for clause in self.clauses
-            if clause.is_action and clause.force == "fact" and any(actor.head in SYSTEM_NOUNS or is_person(actor.head) for actor in clause.actors)
+            if clause.is_action and clause.force == "fact" and any(actor.head in SYSTEM_NOUNS or actor.person for actor in clause.actors)
         ]
+        self.people = {phrase.head for clause in self.clauses for phrase in (*clause.actors, clause.subject, clause.object) if phrase and phrase.person}
         self.owned = {clause.object.head for clause in self.clauses if clause.object and clause.object.owned}
+
+    def is_person(self, phrase: NounPhrase) -> bool:
+        return is_person(phrase.head) or phrase.head in self.people
 
     def says(self, pattern: str) -> bool:
         return bool(re.search(pattern, self.text, re.I))
@@ -88,7 +92,7 @@ def _primary_object(spec: Spec) -> Iterator[Finding]:
 
 def _actor(spec: Spec) -> Iterator[Finding]:
     allowed = [clause for clause in spec.clauses if clause.is_action and not clause.negative]
-    if any(actor.label and (is_person(actor.head) or clause.grants_action or actor.head in SYSTEM_NOUNS) for clause in spec.clauses for actor in clause.actors):
+    if any(actor.label and (actor.person or clause.grants_action or actor.head in SYSTEM_NOUNS) for clause in spec.clauses for actor in clause.actors):
         return
     if not allowed:
         return
@@ -163,7 +167,7 @@ def _pronoun(spec: Spec) -> Iterator[Finding]:
         heads: dict[str, NounPhrase] = {}
         for article in re.finditer(r"\b(?:an?|the|its|their|each|every)\s+(?=[a-z])", before, re.I):
             phrase = noun_phrase(before[article.start() :])
-            if phrase and not phrase.plural and not is_person(phrase.head) and phrase.head not in {"system", "app", "application", "platform", "site", "website"}:
+            if phrase and not phrase.plural and not spec.is_person(phrase) and phrase.head not in {"system", "app", "application", "platform", "site", "website"}:
                 heads[phrase.head] = phrase
         if len(heads) < 2:
             continue
@@ -244,7 +248,7 @@ def _consent(spec: Spec) -> Iterator[Finding]:
             continue
         gives_control = clause.object.head in {"ownership", "control"}
         moves = clause.verb in {"transfer", "hand over", "reassign", "give", "pass", "assign"}
-        to_person = re.match(r"to (?:an?|the|another|any|other|one)\b.*", clause.tail, re.I) and (phrase := noun_phrase(clause.tail[3:])) and is_person(phrase.head)
+        to_person = re.match(r"to (?:an?|the|another|any|other|one)\b.*", clause.tail, re.I) and (phrase := noun_phrase(clause.tail[3:])) and spec.is_person(phrase)
         raises_role = clause.verb in {"promote", "grant"} or clause.object.head in {"role", "right"} and moves
         if not (moves and gives_control or clause.verb == "transfer" and to_person or raises_role):
             continue
@@ -310,7 +314,7 @@ def _lifecycle(spec: Spec) -> Iterator[Finding]:
 
 CONSTRAINT = (
     r"\b(?:unique|duplicates?|required|mandatory|optional|limit(?:s|ed)?|maximum|max|minimum|min|at most|at least|up to \d+|no more than|fewer than|less than|greater than|"
-    r"between \d+|validat\w+|invalid|must (?:be (?!able|allowed|easy|fast|simple|quick)|contain|have|include|match)|\d+ ?(?:characters?|words?|digits?|mb|kb|gb)|formats?|whole numbers?|numeric|empty)\b"
+    r"between \d+|validat\w+|invalid|must (?:be (?:an?|between|in|before|after|numeric|valid|unique|shorter|longer|under|over|\d)\b|contain|have|include|match)|\d+ ?(?:characters?|words?|digits?|mb|kb|gb)|formats?|whole numbers?|numeric|empty)\b"
 )
 INPUT_VERBS = {"create", "submit", "upload", "write", "add", "register", "enter", "import"}
 MAYBE_INPUT_VERBS = {"edit", "update", "change", "post", "send", "fill in", "record"}
@@ -322,9 +326,9 @@ def _data_constraints(spec: Spec) -> Iterator[Finding]:
         return
     maybe: Finding | None = None
     for clause in spec.grants:
-        if clause.negative or not clause.object or is_person(clause.object.head) or clause.object.head in NOT_INPUT or OWN_ITEM.search(clause.tail) and clause.verb == "add":
+        if clause.negative or not clause.object or clause.object.person or clause.object.head in NOT_INPUT or OWN_ITEM.search(clause.tail) and clause.verb == "add":
             continue
-        sure = clause.verb in INPUT_VERBS and any(is_person(actor.head) for actor in clause.actors)
+        sure = clause.verb in INPUT_VERBS and any(actor.person for actor in clause.actors)
         if not sure and (clause.verb not in MAYBE_INPUT_VERBS or maybe):
             continue
         thing = clause.object.label
@@ -345,7 +349,7 @@ def _data_constraints(spec: Spec) -> Iterator[Finding]:
 
 FAILURE = (
     r"\b(?:errors?|fail(?:s|ed|ure|ures|ing)?|fallback|retr(?:y|ies|ied)|tim(?:e|es|ed) out|timeouts?|offline|reject(?:s|ed)|refused?|declined|denied|invalid|unavailable|bounces?|"
-    r"could not|unable to|not found|already (?:taken|exists?|used|registered)|no (?:signal|connection)|roll(?:s|ed)? (?:\w+ ){0,2}back|[45]\d\d|out of stock|empty state|(?:can ?not|can't) be (?:saved|sent|reached|delivered|completed|processed|loaded)|"
+    r"could not|unable to|not found|already (?:taken|exists?|used|registered)|no (?:signal|connection)|(?:connection|network|server|service|app|system) (?:drops?|crashes|breaks|(?:is|goes) (?:down|lost|out))|crash(?:es|ed)?|(?:is|are|gets?) disconnected|roll(?:s|ed)? (?:\w+ ){0,2}back|[45]\d\d|out of stock|empty state|(?:can ?not|can't) be (?:saved|sent|reached|delivered|completed|processed|loaded)|"
     + "|".join(SLANG_STATES)
     + r")\b"
 )
@@ -431,7 +435,7 @@ def _member_removal(spec: Spec) -> Iterator[Finding]:
     removals = [
         clause for clause in spec.grants
         if not clause.negative and clause.verb in {"remove", "revoke", "kick", "boot", "ban"} and clause.object
-        and (is_person(clause.object.head)) and re.search(r"\b(?:workspace|project|team|group|organi[sz]ation|channel)\b", f"{spec.title} {spec.text}", re.I)
+        and (clause.object.person) and re.search(r"\b(?:workspace|project|team|group|organi[sz]ation|channel)\b", f"{spec.title} {spec.text}", re.I)
     ]
     if not removals:
         return

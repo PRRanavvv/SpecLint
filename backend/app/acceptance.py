@@ -11,7 +11,7 @@ from .models import AcceptanceTest, TraceItem
 from .rules import Finding, Spec
 from .statements import Statement
 from .text_utils import compact_quote, stable_id
-from .words import READ_ONLY, SYSTEM_NOUNS, is_person, participle
+from .words import READ_ONLY, SYSTEM_NOUNS, participle
 
 MAX_TESTS = 60
 PLURAL_ACTIONS = {"filter", "sort", "search", "list", "browse", "compare", "group", "export"}
@@ -139,7 +139,7 @@ def _statement_tests(statement: Statement, clauses: list[Clause], primary: Claus
             earlier = clause
         if clause.is_action and clause.negative:
             _denied_test(clause, plan, where)
-        elif clause.is_action and (clause.force != "fact" or subject and not clause.passive and (is_person(subject.head) or subject.head in SYSTEM_NOUNS)):
+        elif clause.is_action and (clause.force != "fact" or subject and not clause.passive and (subject.person or subject.head in SYSTEM_NOUNS)):
             _action_tests(clause, plan, where)
         elif vague:
             continue
@@ -201,7 +201,7 @@ def _denied_test(clause: Clause, plan: TestPlan, where: list[int]) -> None:
         plan.add(where, clause.text, "the feature is in use", "someone tries to do what this rule forbids", clause.text)
         return
     actor = clause.actors[0] if clause.actors else None
-    if actor and not is_person(actor.head):
+    if actor and not actor.person:
         plan.add(where, clause.text, "input that would break this rule", "someone submits it", f"it is refused, so {clause.text}")
         return
     who = _given(clause, _who(actor)) if actor else "anyone, whatever their role"
@@ -299,7 +299,7 @@ def _allowed(clause: Clause) -> str:
 
 
 def _person(clauses: list[Clause | None]) -> NounPhrase | None:
-    return next((actor for clause in clauses if clause for actor in clause.actors if actor.label and is_person(actor.head)), None)
+    return next((actor for clause in clauses if clause for actor in clause.actors if actor.label and actor.person), None)
 
 
 def _thing(clause: Clause, many: bool = False) -> str:

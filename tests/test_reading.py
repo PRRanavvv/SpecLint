@@ -242,3 +242,56 @@ def test_test_names_are_not_repeated():
 def test_an_unmet_precondition_is_not_a_failure_path():
     report = analyze_spec("Joining", "Admins can invite people to a project. If they don't have an account, they sign up first.")
     assert "Failure behavior is not specified" in {issue.title for issue in report.issues}
+
+
+@pytest.mark.parametrize("spec", [
+    "Archived chats are kept for 60 days. Archived chats are deleted 7 days after they are archived.",
+    "Guests can change a reservation until 6 hours before arrival. Guests cannot change reservations.",
+])
+def test_event_based_times_and_flat_bans_are_compared(spec):
+    assert "Two rules contradict each other" in titles(analyze_spec("Rules", spec))
+
+
+@pytest.mark.parametrize("spec", [
+    "Guests can change a reservation until 6 hours before arrival. After that, guests cannot change reservations.",
+    "Archived chats are kept for 60 days. Archived chats are deleted 7 days after the workspace is closed.",
+])
+def test_times_with_another_starting_point_are_not_contradictions(spec):
+    assert "Two rules contradict each other" not in titles(analyze_spec("Rules", spec))
+
+
+@pytest.mark.parametrize("spec, object_", [
+    ("Teachers can give a student a hall pass.", "hall pass"),
+    ("The clerk can send the customer a receipt.", "receipt"),
+    ("Admins can assign a volunteer a shift.", "shift"),
+])
+def test_the_thing_given_is_the_object_not_the_receiver(spec, object_):
+    assert analyze_spec("Desk", spec).reading.object == object_
+
+
+def test_must_be_approved_is_not_a_data_limit():
+    assert "Data constraints are missing" in titles(analyze_spec("Claims", "Drivers can submit an expense. Expenses must be approved by a manager."))
+
+
+@pytest.mark.parametrize("failure", ["If the connection is lost, the draft is kept.", "If the app crashes, the draft is restored.", "When the network goes down, the draft is kept."])
+def test_interruptions_count_as_failure_behaviour(failure):
+    assert "Failure behavior is not specified" not in titles(analyze_spec("Drafts", f"Writers can publish an article. {failure}"))
+
+
+def test_handing_over_control_is_a_sensitive_transfer():
+    report = analyze_spec("Fleet", "Fleet managers can hand over control of a vehicle to another driver.")
+    assert {"Security and abuse controls are unstated", "Receiving party consent is unspecified"} <= titles(report)
+
+
+def test_people_are_learned_from_the_spec_not_only_from_a_list():
+    report = analyze_spec("Bar menu", "Baristas can create a drink. Drinks can be archived by baristas. They must pick a size for each drink.")
+    assert report.reading.certain and report.intent.actors == ["barista"]
+    assert "Data constraints are missing" in titles(report)
+    archived = linked_tests(report, "archived by baristas")[0]
+    assert archived.when.startswith("the barista tries to archive")
+    assert "the barista" in linked_tests(report, "must pick a size")[0].when
+
+
+def test_things_that_can_do_something_are_not_people():
+    report = analyze_spec("Uploads", "Members can upload a file. A file can contain up to 100 pages. The link can open the file.")
+    assert report.intent.actors == ["member"]

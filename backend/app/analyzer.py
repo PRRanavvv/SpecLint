@@ -26,11 +26,11 @@ from .models import (
     SpecIssue,
     Strictness,
 )
-from .rules import HARD_RULE, Finding, Spec, collect
+from .rules import FAILURE, HARD_RULE, Finding, Spec, collect
 from .severity_config import adjusted_severity, calibration_for, domain_note
 from .statements import split_statements
 from .text_utils import compact_quote, stable_id
-from .words import SLANG, SLANG_STATES, SYSTEM_NOUNS, is_person, participle, singular
+from .words import SLANG, SLANG_STATES, SYSTEM_NOUNS, participle, singular
 
 STATE_TERMS = {
     "accepted",
@@ -195,9 +195,11 @@ def _primary_clause(spec: Spec) -> Clause | None:
         if clause.object and clause.object.label and clause.actors and clause.actors[0].label and not clause.negative and clause.object.head != "error"
     ]
     granted = [clause for clause in complete if clause.grants_action] or complete
+    # "If the card is declined, the donor can try another card" is a side path, not the main one.
+    granted = [clause for clause in granted if not re.search(FAILURE, clause.condition, re.I)] or granted
     title_words = {singular(word) for word in re.findall(r"[a-z]+", spec.title.lower())}
     by_title = [clause for clause in granted if clause.object.head in title_words or clause.verb in title_words]
-    people = [clause for clause in granted if is_person(clause.actors[0].head)]
+    people = [clause for clause in granted if clause.actors[0].person]
     named = [clause for clause in spec.actions if clause.object and clause.object.label and not clause.negative]
     for group in (people if people and people[0] in by_title else [], people[:1], by_title, granted, named, spec.actions):
         if group:
@@ -233,7 +235,7 @@ def _extract_intent(spec: Spec) -> ExtractedIntent:
     actors: list[str] = []
     entities: list[str] = []
     for clause in spec.clauses:
-        people = [phrase for phrase in (*clause.actors, clause.subject, clause.object) if phrase and phrase.label and is_person(phrase.head)]
+        people = [phrase for phrase in (*clause.actors, clause.subject, clause.object) if phrase and phrase.label and phrase.person]
         actors.extend(phrase.label for phrase in people)
         if clause.object and clause.object.label and (clause.is_action or clause.passive):
             entities.append(clause.object.label)

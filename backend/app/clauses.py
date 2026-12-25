@@ -12,6 +12,7 @@ import re
 
 from .statements import Statement
 from .words import (
+    NOT_PEOPLE,
     NOUN_VERBS,
     STATIVE,
     SYSTEM_NOUNS,
@@ -54,6 +55,9 @@ OBJECT_AFTER_PREPOSITION = {
     "bid": {"on"}, "check in": {"to", "for"}, "check out": {"of"}, "wait": {"for"}, "click": {"on"}, "tap": {"on"}, "agree": {"to"},
 }
 
+ACTS_ON_PEOPLE = {"invite", "add", "remove", "assign", "notify", "email", "message", "contact", "block", "ban", "suspend", "approve", "promote", "tell", "ask", "remind", "call", "hire", "help", "warn", "alert", "deactivate"}
+GIVING = {"give", "send", "assign", "offer", "show", "grant", "email", "pay", "issue", "lend", "sell", "award", "hand"}
+
 MODALS = [
     (re.compile(pattern, re.I), force, negative)
     for pattern, force, negative in (
@@ -85,6 +89,7 @@ class NounPhrase:
     owned: bool = False
     plural: bool = False
     pronoun: bool = False
+    person: bool = False
 
 
 @dataclass(frozen=True)
@@ -121,6 +126,10 @@ class _Context:
     person: NounPhrase | None = None
     thing: NounPhrase | None = None
     subject: NounPhrase | None = None
+    people: frozenset[str] = frozenset()  # nouns this spec uses for people
+
+    def is_person(self, phrase: NounPhrase) -> bool:
+        return is_person(phrase.head) or phrase.head in self.people
 
 
 @dataclass
@@ -137,11 +146,41 @@ class _Verb:
 
 
 def parse(statements: list[Statement]) -> list[Clause]:
-    context = _Context()
-    clauses: list[Clause] = []
-    for statement in statements:
-        clauses.extend(_parse_statement(statement, context))
-    return clauses
+    """Two passes: the first learns who the spec's people are ("Baristas can ..."), the second uses it."""
+    first = _parse_all(statements, frozenset())
+    people = frozenset(
+        actor.head
+        for clause in first
+        if clause.force == "permission" and clause.is_action and clause.object and not clause.passive
+        for actor in clause.actors
+        if actor.head and actor.head.isalpha() and _could_be_a_person(actor.head, first)
+    )
+    clauses = _parse_all(statements, people) if any(not is_person(head) for head in people) else first
+    return [_mark_people(clause, people) for clause in clauses]
+
+
+def _parse_all(statements: list[Statement], people: frozenset[str]) -> list[Clause]:
+    context = _Context(people=people)
+    return [clause for statement in statements for clause in _parse_statement(statement, context)]
+
+
+def _could_be_a_person(head: str, clauses: list[Clause]) -> bool:
+    """Not a known thing, and not something the spec also creates, sends, stores or measures."""
+    if is_person(head):
+        return True
+    if head in SYSTEM_NOUNS or head in NOT_PEOPLE or head in NOUN_VERBS:
+        return False
+    return not any(clause.object and clause.object.head == head and clause.is_action and clause.verb not in ACTS_ON_PEOPLE for clause in clauses)
+
+
+def _mark_people(clause: Clause, people: frozenset[str]) -> Clause:
+    def mark(phrase: NounPhrase | None) -> NounPhrase | None:
+        return replace(phrase, person=is_person(phrase.head) or phrase.head in people) if phrase else None
+
+    return replace(
+        clause, actors=tuple(mark(actor) for actor in clause.actors), object=mark(clause.object),
+        more_objects=tuple(mark(item) for item in clause.more_objects), subject=mark(clause.subject),
+    )
 
 
 def noun_phrase(text: str) -> NounPhrase | None:
@@ -340,7 +379,7 @@ def _simple_clause(text: str, condition: str, statement: Statement, context: _Co
         target = actors[0] if actors else None
         rest = tokens[found.end :]
         verb, rest = _separate_particle(found.verb, rest)
-        agents, only_by, tail_tokens = _agents(rest)
+        agents, only_by, tail_tokens = _agents(rest, context)
         only_by = only_by or (found.adverb_only and bool(agents))
         return Clause(
             statement.index, text, force or found.force, tuple(agents), "", only_by, negative, verb, True, target,
@@ -374,6 +413,11 @@ def _finish(statement, text, force, actors, note, exclusive, negative, verb, tok
         rest = rest[1:]
     says_that = bool(rest) and rest[0].lower() == "that" and _find_verb(rest[1:])
     target, used = (None, 0) if says_that else _noun_phrase(rest, 0)
+    if target and verb in GIVING and (context.is_person(target) or target.pronoun) and used < len(rest) and (rest[used].lower() in DETERMINERS | QUANTIFIERS or rest[used][:1].isdigit()):
+        given, width = _noun_phrase(rest, used)
+        if given and not given.pronoun:  # "give a guest a door code"
+            rest = [*rest[used:width], "to", *rest[:used], *rest[width:]]
+            target, used = _noun_phrase(rest, 0)
     if target and target.pronoun:
         known = context.thing if target.head in {"it", "this"} or not context.person else context.thing or context.person
         target = replace(known, text=target.text, pronoun=True, quantifier="", limit=None) if known else target
@@ -655,7 +699,7 @@ def _subject(tokens: list[str], context: _Context) -> tuple[list[NounPhrase], st
         word = token.lower()
         if word in {"and", "or", ",", "/", "nor"}:
             phrase, used = _noun_phrase(part, 0)
-            if phrase and (not relative or not phrases or is_person(phrase.head)):
+            if phrase and (not relative or not phrases or context.is_person(phrase)):
                 phrases.append(phrase)
             part, cut = [], False
             continue
@@ -674,7 +718,7 @@ def _is_last_or_before_preposition(tokens: list[str], token: str) -> bool:
     return index + 1 < len(tokens) and tokens[index + 1].lower() in PREPOSITIONS
 
 
-def _agents(rest: list[str]) -> tuple[list[NounPhrase], bool, list[str]]:
+def _agents(rest: list[str], context: _Context) -> tuple[list[NounPhrase], bool, list[str]]:
     lowered = [token.lower() for token in rest]
     for index, word in enumerate(lowered):
         if word != "by" or index + 1 >= len(rest):
@@ -690,7 +734,7 @@ def _agents(rest: list[str]) -> tuple[list[NounPhrase], bool, list[str]]:
         position = 0
         while position < len(words):
             phrase, used = _noun_phrase(words, position)
-            if not phrase or not is_person(phrase.head):
+            if not phrase or not context.is_person(phrase):
                 break
             agents.append(phrase)
             position = used
@@ -739,11 +783,11 @@ def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]
     while index < len(tokens):
         word = tokens[index].lower()
         after = tokens[index + 1].lower() if index + 1 < len(tokens) else ""
-        if word == "of" and words and singular(words[-1].lower()) in {"list", "number", "set", "copy", "type", "kind", "group", "range", "pair", "bunch", "series", "ownership", "maximum", "minimum", "one"} and after:
-            kept = words if singular(words[-1].lower()) == "ownership" else []
+        if word == "of" and words and singular(words[-1].lower()) in {"list", "number", "set", "copy", "type", "kind", "group", "range", "pair", "bunch", "series", "ownership", "control", "maximum", "minimum", "one"} and after:
+            kept = words if singular(words[-1].lower()) in {"ownership", "control"} else []
             inner, used = _noun_phrase(tokens, index + 1)
             if inner and kept:
-                return replace(inner, text=" ".join(tokens[start:used]), label=f"{inner.head} ownership", head="ownership", modifiers=frozenset({inner.head})), used
+                return replace(inner, text=" ".join(tokens[start:used]), label=f"{inner.head} {kept[-1].lower()}", head=kept[-1].lower(), modifiers=frozenset({inner.head})), used
             if inner:
                 return replace(inner, text=" ".join(tokens[start:used])), used
         if word in PREPOSITIONS | SUBORDINATORS | RELATIVES | CONJUNCTIONS | {"of", ";", ":", "(", ")", "not"}:
@@ -782,15 +826,15 @@ def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]
 
 def _remember(clause: Clause, context: _Context) -> None:
     for actor in clause.actors:
-        if not actor.pronoun and is_person(actor.head):
+        if not actor.pronoun and context.is_person(actor):
             context.person = actor
             break
     if clause.object and not clause.object.pronoun:
-        if is_person(clause.object.head) and not clause.actors:
+        if context.is_person(clause.object) and not clause.actors:
             context.person = clause.object
         else:
             context.thing = clause.object
-    elif clause.subject and not clause.subject.pronoun and not is_person(clause.subject.head) and clause.subject.head not in SYSTEM_NOUNS:
+    elif clause.subject and not clause.subject.pronoun and not context.is_person(clause.subject) and clause.subject.head not in SYSTEM_NOUNS:
         context.thing = clause.subject
 
 
@@ -802,7 +846,7 @@ def _remember_condition(condition: str, context: _Context) -> None:
     found = _find_verb(tokens)
     phrase, _ = _noun_phrase(tokens[: found.start] if found else tokens, 0)
     if phrase and not phrase.pronoun:
-        if is_person(phrase.head):
+        if context.is_person(phrase):
             context.person = phrase
         elif not found or found.start:
             context.thing = phrase

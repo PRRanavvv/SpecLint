@@ -134,7 +134,7 @@ SLANG_STATES = {"borked": "failed", "broken": "failed", "busted": "failed", "fri
 SAME_ACTION = {
     "erase": "delete", "discard": "delete", "purge": "delete", "nuke": "delete", "remove": "delete", "modify": "edit",
     "amend": "edit", "change": "edit", "update": "edit", "alter": "edit", "see": "view", "read": "view", "purchase": "buy",
-    "retain": "keep", "store": "keep", "kick": "delete", "boot": "delete", "issue": "send", "authorise": "authorize",
+    "retain": "keep", "store": "keep", "kick": "delete", "boot": "delete", "issue": "send", "hand over": "transfer", "authorise": "authorize",
 }
 
 

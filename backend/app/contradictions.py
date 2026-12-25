@@ -22,7 +22,8 @@ SIZE_UNITS = {"kb": ("bytes", 1), "mb": ("bytes", 1000), "gb": ("bytes", 10**6),
 UPPER_BOUND = re.compile(r"\b(?:up to|at most|maximum|max|no (?:more|larger|longer|bigger) than|limited to|limit)\b", re.I)
 IMMEDIATELY = re.compile(r"\b(?:immediately|instantly|right away|straight away|at once)\b", re.I)
 UNRESTRICTIVE = re.compile(r"\b(?:at any time|anytime|any time|at all|ever|whenever (?:they|he|she|you) (?:want|like)s?|permanently|again)\b", re.I)
-TIME_LIMIT = re.compile(r"^(?:within|for|until|up to|before|after|during|only)\b", re.I)
+DEADLINE = re.compile(r"(?:until|till|before|up to|within)\b", re.I)
+SAME_EVENT = re.compile(r"after(?: (?:they|it|the \w+) (?:is|are|was|were|has been|have been) (\w+))?$")
 VAGUE_GROUPS = {"staff", "team", "people", "member", "user", "person", "employee"}
 
 
@@ -104,9 +105,8 @@ def _opposite(first: Clause, second: Clause) -> Conflict | None:
     limits, ban_limits = _restriction(allowed), _restriction(denied)
     if ban_limits and ban_limits != limits or banned.limit is not None:
         return None
-    narrower = bool(thing.modifiers - banned.modifiers or (thing.owned and not banned.owned) or allowed.actor_note or allowed.condition)
-    timed = bool(limits and limits != ban_limits and TIME_LIMIT.match(limits))
-    sure = overlap is True and not narrower and not timed
+    narrower = bool(thing.modifiers - banned.modifiers or (thing.owned and not banned.owned) or allowed.actor_note or allowed.condition and not DEADLINE.match(allowed.condition))
+    sure = overlap is True and not narrower
     return Conflict(first, second, sure, "One rule allows this action and the other forbids it.")
 
 
@@ -145,12 +145,16 @@ def _keeps_and_deletes(first: Clause, second: Clause) -> Conflict | None:
         return None
     keep, delete = (first, second) if canonical(first.verb) == "keep" else (second, first)
     kept = _duration(keep)
-    if not kept or kept[1] != "for" or delete.force != "fact":
+    if not kept or not kept[1].startswith("for") or delete.force != "fact":
         return None
     deleted = _duration(delete)
     if IMMEDIATELY.search(delete.tail) and not delete.condition:
         deleted = (0, "after")
-    if not deleted or deleted[1] != "after" or deleted[0] == kept[0]:
+    if not deleted or deleted[0] == kept[0]:
+        return None
+    # "2 days after they are deleted" starts from the same moment as "deleted comments are kept for 14 days".
+    start = SAME_EVENT.match(deleted[1])
+    if not start or start.group(1) and start.group(1) not in keep.object.modifiers | delete.object.modifiers | {"deleted", "removed"}:
         return None
     return Conflict(first, second, deleted[0] < kept[0], "One rule keeps this data for longer than the other rule allows.")
 
