@@ -339,3 +339,24 @@ def test_a_spec_at_the_size_limit_is_quick():
     analyze_spec("Long", text)
     analyze_spec("Long", ("Users can upload files. " * 500)[:12000])
     assert time.perf_counter() - started < 2.5
+
+
+def test_the_failure_question_is_about_the_quoted_sentence():
+    report = analyze_spec("Tickets", "Visitors can buy a ticket. Visitors can send a message to the organiser.")
+    issue = next(issue for issue in report.issues if issue.title == "Failure behavior is not specified")
+    assert ("message" in issue.test_prompt) == ("message" in issue.evidence)
+
+
+def test_facts_about_time_become_tests_about_time():
+    report = analyze_spec("Files", "Deleted files are kept for 30 days. Sessions expire after 20 minutes. Users can delete a file.")
+    kept, expired = (linked_tests(report, text)[0] for text in ("kept for 30", "Sessions expire"))
+    assert (kept.given, kept.when) == ("a deleted file", "less than 30 days have passed")
+    assert (expired.given, expired.when) == ("a session", "20 minutes have passed")
+
+
+def test_starting_points_keep_their_words():
+    report = analyze_spec("Sessions", "Sessions expire 12 hours after sign-in. When a session expires, the system shows a sign-in page. The system sends a daily summary.")
+    expired, shown, sent = (linked_tests(report, text)[0] for text in ("12 hours after", "session expires", "daily summary"))
+    assert (expired.when, expired.then) == ("12 hours have passed", "sessions expire 12 hours after sign-in")
+    assert shown.given == "a session"
+    assert sent.given == "the system"

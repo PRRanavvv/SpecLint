@@ -369,11 +369,18 @@ def _failure(spec: Spec) -> Iterator[Finding]:
     clause = (known or changing)[0]
     delivered = next((statement.index for statement in spec.statements if DELIVERY.search(statement.text)), None)
     where = clause.statement if delivered is None else delivered
+    clause = next((item for item in known or changing if item.statement == where), None)
+    if clause is None:
+        question = "What should happen if the message is never delivered?"
+    elif clause.object:
+        question = f"What should happen if someone tries to {clause.verb} {_the(clause.object)} and it fails?"
+    else:
+        question = "What should people see when this fails?"
     yield Finding(
         "failure", IssueType.failure_mode_gap, Severity.medium, "Failure behavior is not specified", (where,),
         "Only the successful path is described. Nothing says what happens when it does not work.",
         "Say what people see when the action fails, whether it is retried, and what state is left behind.",
-        f"What should happen if someone tries to {clause.verb} {_the(clause.object)} and it fails?" if clause.object else "What should people see when this fails?",
+        question,
         sure=bool(known),
     )
 

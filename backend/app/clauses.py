@@ -190,6 +190,13 @@ def noun_phrase(text: str) -> NounPhrase | None:
     return _noun_phrase(_tokens(text), 0)[0]
 
 
+def event_subject(text: str) -> NounPhrase | None:
+    """"a session" in "a session expires"; None when the text has no verb, as in "sign-in"."""
+    tokens = _tokens(text)
+    found = _find_verb(tokens)
+    return _noun_phrase(tokens[: found.start], 0)[0] if found and found.start else None
+
+
 # Statements to simple clauses
 
 

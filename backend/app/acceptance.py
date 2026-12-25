@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
-from .clauses import Clause, NounPhrase, join_words, parse
+from .clauses import Clause, NounPhrase, event_subject, join_words, parse
 from .contradictions import canonical
 from .models import AcceptanceTest, TraceItem
 from .rules import Finding, Spec
@@ -130,7 +130,7 @@ def _statement_tests(statement: Statement, clauses: list[Clause], primary: Claus
     if outcomes:
         outcome = " and ".join(_outcome(clause) for clause in outcomes)
         person = _person(outcomes) or _person([primary])
-        plan.add(where, outcome, _a(_who(person)) if person else "the feature is in use", _trigger(outcomes[0].condition), outcome)
+        plan.add(where, outcome, _a(_who(person)) if person else _trigger_subject(outcomes[0]), _trigger(outcomes[0].condition), outcome)
     for clause in clauses:
         if clause in outcomes:
             continue
@@ -150,6 +150,12 @@ def _statement_tests(statement: Statement, clauses: list[Clause], primary: Claus
             _constraint_test(clause, primary, plan, where)
         elif clause.text:
             _fact_test(clause, primary, plan, where)
+
+
+def _trigger_subject(clause: Clause) -> str:
+    phrase = event_subject(_trigger(clause.condition))
+    label = phrase.label if phrase and phrase.label else _subject_label(clause)
+    return _a(label) if label else "the starting point described in the spec"
 
 
 def _action_tests(clause: Clause, plan: TestPlan, where: list[int]) -> None:
@@ -198,11 +204,12 @@ def _limit_tests(clause: Clause, who: str, plan: TestPlan, where: list[int]) -> 
 
 def _denied_test(clause: Clause, plan: TestPlan, where: list[int]) -> None:
     if not clause.object:
-        plan.add(where, clause.text, "the feature is in use", "someone tries to do what this rule forbids", clause.text)
+        who = _subject_label(clause) or "person"
+        plan.add(where, clause.text, _given(clause, who), f"the {who} tries to {_short(clause)}", f"the request is refused, because {clause.text}")
         return
     actor = clause.actors[0] if clause.actors else None
     if actor and not actor.person:
-        plan.add(where, clause.text, "input that would break this rule", "someone submits it", f"it is refused, so {clause.text}")
+        plan.add(where, clause.text, f"{_a(actor.label)} that would {_full(clause)}", f"someone tries to save the {actor.label}", f"it is refused, because {clause.text}")
         return
     who = _given(clause, _who(actor)) if actor else "anyone, whatever their role"
     plan.add(where, f"{_who(actor)} cannot {_short(clause)}" if actor else f"Nobody can {_short(clause)}", who, f"they try to {_full(clause)}", f"the request is refused and {_thing(clause)} is not {participle(clause.verb)}")
@@ -212,19 +219,38 @@ def _constraint_test(clause: Clause, primary: Clause | None, plan: TestPlan, whe
     subject = clause.subject or (clause.object if clause.passive else None)
     thing = subject.label if subject and subject.label else "value"
     who = _person([primary])
-    when = f"the {_who(who)} tries to {_short(primary)}" if who and primary else "someone submits it"
+    when = f"the {_who(who)} tries to {_short(primary)}" if who and primary else f"someone tries to save the {thing}"
     plan.add(where, clause.text, f"{_a(thing)} that breaks the rule \"{clause.text}\"", when, "it is refused with a message that names the rule")
 
 
 def _fact_test(clause: Clause, primary: Clause | None, plan: TestPlan, where: list[int]) -> None:
     person = _person([primary])
     outcome = _outcome(clause)
-    if person and primary and primary.object and primary.statement != clause.statement:
+    label = _subject_label(clause)
+    if label and (passed := _time_passed(outcome)):
+        plan.add(where, outcome, _a(label), passed, outcome)
+    elif person and primary and primary.object and primary.statement != clause.statement:
         who = _who(person)
         when = f"the {who} has {participle(primary.verb)} {_thing(primary)}" if primary.verb.split()[0] not in READ_ONLY else f"the {who} tries to {_short(primary)}"
         plan.add(where, outcome, _a(who), when, outcome)
     else:
-        plan.add(where, outcome, "the feature is in use", "the situation in this rule occurs", outcome)
+        plan.add(where, outcome, _a(label) if label else outcome, f"someone checks the {label or 'result'}", outcome)
+
+
+def _subject_label(clause: Clause) -> str:
+    phrases = (clause.subject, *clause.actors, clause.object)
+    return next((_who(phrase) for phrase in phrases if phrase and phrase.label), "")
+
+
+def _time_passed(text: str) -> str:
+    """"kept for 30 days" is checked before 30 days are up, "expires after 7 days" once they are."""
+    amount = r"(?P<time>(?P<number>\d+) (?:working |business )?(?:second|minute|hour|day|week|month|year)s?)"
+    if match := re.search(rf"\bfor {amount}\b", text, re.I):
+        return f"less than {match.group('time')} {'has' if match.group('number') == '1' else 'have'} passed"
+    if match := re.search(rf"\bafter {amount}\b|\b{amount.replace('time>', 'time2>').replace('number>', 'number2>')} after\b", text, re.I):
+        time, number = (match.group("time"), match.group("number")) if match.group("time") else (match.group("time2"), match.group("number2"))
+        return f"{time} {'has' if number == '1' else 'have'} passed"
+    return ""
 
 
 # Tests for what the spec leaves open
@@ -259,7 +285,8 @@ def _split_condition(condition: str) -> tuple[str, str]:
     triggers, qualifiers = [], []
     for part in condition.split("; ") if condition else []:
         match = re.match(r"(?:when|whenever|if|once|as soon as|after)\s+(?P<rest>.+)", part, re.I)
-        if match and not NOT_AN_EVENT.match(match.group("rest")):
+        names_a_moment = part.lower().startswith("after ") and not event_subject(part[6:])  # "after sign-in"
+        if match and not names_a_moment and not NOT_AN_EVENT.match(match.group("rest")):
             triggers.append(match.group("rest"))
         else:
             qualifiers.append(part[:1].lower() + part[1:])
@@ -341,6 +368,8 @@ def _full(clause: Clause) -> str:
 
 
 def _a(noun: str) -> str:
+    if noun in SYSTEM_NOUNS:
+        return f"the {noun}"
     if noun in {"anyone", "everyone", "people"} or noun.startswith("whoever"):
         return noun
     vowel = noun[:1].lower() in "aeiou" and not noun.lower().startswith(("use", "uni", "one", "eu"))

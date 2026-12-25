@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from tests.corpus.evaluate import load_specs, run_spec
+from tests.corpus.evaluate import CORPUS_DIR, load_specs, run_spec
 
 SPECS = {spec["id"]: spec for spec in load_specs()}
 
@@ -106,3 +106,22 @@ def test_numbers_in_a_requirement_reach_its_tests(results, spec_id):
         if not any(re.search(rf"\b{number}", tests[test_id]) for test_id in row.tests)
     ]
     assert not missing
+
+
+# Written after the rules, then used to improve them, so they now guard against regressions.
+# The third batch was run once and never tuned to, so it is only reported, not tested.
+KNOWN_MISSES = {"u2-roles": {"contradiction"}}
+
+
+@pytest.mark.parametrize("spec", load_specs([CORPUS_DIR / "unseen" / "batch-1.json", CORPUS_DIR / "unseen" / "batch-2.json"]), ids=lambda spec: spec["id"])
+def test_later_batches_do_not_regress(spec):
+    result = run_spec(spec)
+    assert not result.false_positives
+    assert result.missed == KNOWN_MISSES.get(spec["id"], set())
+
+
+@pytest.mark.parametrize("spec_id", SPECS)
+def test_generated_tests_have_no_filler(results, spec_id):
+    for test in results[spec_id].report.acceptance_tests:
+        text = f"{test.given} {test.when} {test.then}"
+        assert not re.search(r"the feature is in use|situation in this rule|what this rule forbids|someone submits it", text), text
