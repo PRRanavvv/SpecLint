@@ -1,0 +1,496 @@
+[
+ {
+  "id": "u1-library-loans",
+  "domain": "library",
+  "quality": "good",
+  "title": "Book loans",
+  "spec": [
+   "Library members can borrow up to 6 books at a time. Each loan lasts 21 days. A member can renew a loan twice, unless another member has reserved the book. When a loan is 1 day overdue, the system emails the member a reminder. If the email cannot be delivered, the librarian sees the loan in the overdue list. Members with an unpaid fine of more than 10 euros cannot borrow books until the fine is paid. Returned books show as available within 5 minutes."
+  ],
+  "expect": [],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "library member",
+   "object": "book"
+  }
+ },
+ {
+  "id": "u1-payroll-approval",
+  "domain": "hr",
+  "quality": "good",
+  "title": "Timesheet approval",
+  "spec": [
+   "## Overview",
+   "Employees record their hours and managers sign them off before payroll runs.",
+   "",
+   "## Requirements",
+   "1. Employees can submit one timesheet per week, no later than Monday at 12:00.",
+   "2. A timesheet must list between 0 and 60 hours. Other values are rejected with an error next to the field.",
+   "3. Only the employee's direct manager can approve or reject a timesheet.",
+   "4. A rejected timesheet goes back to draft, and the employee sees the manager's reason.",
+   "5. Approved timesheets are locked and cannot be edited.",
+   "6. Every approval and rejection is recorded with the manager's name and the time.",
+   "",
+   "## Out of scope",
+   "- Holiday requests"
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "employee",
+   "object": "timesheet"
+  }
+ },
+ {
+  "id": "u1-parking",
+  "domain": "mobility",
+  "quality": "mixed",
+  "title": "Parking",
+  "spec": [
+   "Drivers can pay for parking from their phone. They choose a zone and a duration, and the session starts straight away. Drivers can extend a session before it ends."
+  ],
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "lifecycle",
+   "data_constraints",
+   "pronoun"
+  ],
+  "reading": {
+   "actor": "driver",
+   "object": "parking"
+  }
+ },
+ {
+  "id": "u1-recipe-share",
+  "domain": "food",
+  "quality": "bad",
+  "title": "Sharing recipes",
+  "spec": [
+   "Users can share a recipe with a public link.",
+   "Anyone with the link can view the recipe without signing in.",
+   "Sharing should be effortless and the page should look great."
+  ],
+  "expect": [
+   "public_link",
+   "vague",
+   "security",
+   "failure",
+   "permission"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "user",
+   "object": "recipe"
+  }
+ },
+ {
+  "id": "u1-door-locks",
+  "domain": "iot",
+  "quality": "good",
+  "title": "Smart lock access",
+  "spec": [
+   "The home owner can give a guest a door code. A door code has 6 digits and works only between the start and end time that the owner sets. The owner can revoke a door code at any time, and the lock refuses it within 30 seconds. After 5 wrong codes in a row, the keypad locks for 10 minutes and the owner gets a notification. If the lock is offline, the app shows \"Lock offline\" and does not create the code. Each unlock is stored in the activity log for 90 days."
+  ],
+  "expect": [],
+  "optional": [
+   "consent"
+  ],
+  "reading": {
+   "actor": "home owner",
+   "object": "door code"
+  }
+ },
+ {
+  "id": "u1-moderation",
+  "domain": "social",
+  "quality": "bad",
+  "title": "Comment moderation",
+  "spec": [
+   "Moderators can delete any comment. Deleted comments are kept for 14 days so that they can be restored. Comments are permanently erased 2 days after they are deleted. Moderators get a quick overview of reported comments."
+  ],
+  "expect": [
+   "contradiction",
+   "failure",
+   "security"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "moderator",
+   "object": "comment"
+  }
+ },
+ {
+  "id": "u1-gym",
+  "domain": "fitness",
+  "quality": "bad",
+  "title": "Class booking",
+  "spec": [
+   "- Members can book a class",
+   "- Members can cancel a booking up to 2 hours before the class",
+   "- Members cannot cancel bookings",
+   "- The booking page should load quickly"
+  ],
+  "expect": [
+   "contradiction",
+   "vague",
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "member",
+   "object": "class"
+  }
+ },
+ {
+  "id": "u1-gym-prose",
+  "domain": "fitness",
+  "quality": "bad",
+  "title": "Class booking",
+  "spec": [
+   "Members can book a class. Members can cancel a booking up to 2 hours before the class. Members cannot cancel bookings. The booking page should load quickly."
+  ],
+  "expect": [
+   "contradiction",
+   "vague",
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "member",
+   "object": "class"
+  },
+  "same_as": "u1-gym"
+ },
+ {
+  "id": "u1-csv-import",
+  "domain": "crm",
+  "quality": "good",
+  "title": "Contact import",
+  "spec": [
+   "As a sales rep, I want to import contacts from a CSV file so that I don't have to type them in.",
+   "",
+   "Acceptance criteria:",
+   "- The file must be a .csv of 5 MB or less with at most 10,000 rows.",
+   "- The columns \"email\" and \"name\" are required.",
+   "- Rows with an invalid email are skipped and listed in a downloadable report.",
+   "- If a contact with the same email exists, the import updates that contact.",
+   "- If the import fails halfway, no contacts are saved and the sales rep sees an error message."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "sales rep",
+   "object": "contact"
+  }
+ },
+ {
+  "id": "u1-lab-results",
+  "domain": "health",
+  "quality": "good",
+  "title": "Lab results",
+  "spec": [
+   "Feature: Lab results",
+   "",
+   "Scenario: Patient opens a released result",
+   "Given a result was released by the doctor",
+   "When the patient opens the results page",
+   "Then the patient sees the value, the unit and the reference range",
+   "",
+   "Scenario: Result is not released yet",
+   "Given a result is waiting for review",
+   "When the patient opens the results page",
+   "Then the result is listed as \"In review\" without a value",
+   "",
+   "Scenario: Service unavailable",
+   "Given the lab system does not respond within 10 seconds",
+   "When the patient opens the results page",
+   "Then an error message asks the patient to try again later"
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "patient",
+   "object": "results page"
+  }
+ },
+ {
+  "id": "u1-subscriptions",
+  "domain": "saas",
+  "quality": "bad",
+  "title": "Plans",
+  "spec": [
+   "Customers can subscribe to a monthly plan. Payment is taken automatically. The customer can change the plan if needed."
+  ],
+  "expect": [
+   "lifecycle",
+   "failure",
+   "vague"
+  ],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "customer",
+   "object": "monthly plan"
+  }
+ },
+ {
+  "id": "u1-courier",
+  "domain": "logistics",
+  "quality": "bad",
+  "title": "Courier app",
+  "spec": [
+   "Couriers must take a photo at delivery. Photos are uploaded in the background and it should be reliable. The dispatcher can reassign a parcel to another courier."
+  ],
+  "expect": [
+   "vague",
+   "failure"
+  ],
+  "optional": [
+   "consent",
+   "pronoun",
+   "data_constraints",
+   "security"
+  ],
+  "reading": {
+   "actor": "courier",
+   "object": "photo"
+  }
+ },
+ {
+  "id": "u1-wiki",
+  "domain": "knowledge",
+  "quality": "bad",
+  "title": "Page access",
+  "spec": [
+   "Only editors can publish pages. Viewers can publish pages in their own space. Every reader can view published pages. Readers can export any page as PDF."
+  ],
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "contradiction",
+   "permission",
+   "security"
+  ],
+  "reading": {
+   "actor": "editor",
+   "object": "page"
+  }
+ },
+ {
+  "id": "u1-thermostat",
+  "domain": "iot",
+  "quality": "mixed",
+  "title": "Heating",
+  "spec": [
+   "When nobody is home for 30 minutes, the thermostat shall lower the temperature to 17 degrees. The resident can set a different away temperature between 12 and 20 degrees."
+  ],
+  "expect": [],
+  "optional": [
+   "failure"
+  ],
+  "reading": {
+   "actor": "resident",
+   "object": "away temperature"
+  }
+ },
+ {
+  "id": "u1-donations",
+  "domain": "charity",
+  "quality": "good",
+  "title": "Donations",
+  "spec": [
+   "Visitors can donate between 5 and 5,000 euros by card without creating an account. The donor gets a receipt by email within 10 minutes. If the card is declined, no donation is recorded and the donor can try another card. Donors can cancel a monthly donation from the link in any receipt; the cancellation takes effect immediately. Only finance staff can refund a donation, up to 60 days after it was made. Refunds are logged with the staff member's name."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "visitor",
+   "object": "donation"
+  }
+ },
+ {
+  "id": "u1-ownership",
+  "domain": "saas",
+  "quality": "bad",
+  "title": "Team handover",
+  "spec": [
+   "Owners can hand over control of a team to anyone in the company. The old owner becomes a regular member."
+  ],
+  "expect": [
+   "consent",
+   "failure",
+   "security"
+  ],
+  "optional": [
+   "permission"
+  ],
+  "reading": {
+   "actor": "owner",
+   "object": "team"
+  }
+ },
+ {
+  "id": "u1-invoice",
+  "domain": "finance",
+  "quality": "bad",
+  "title": "Invoices",
+  "spec": [
+   "Accountants can create invoices and send them to clients. Invoices must be approved. Invoices should be easy to read and accurate."
+  ],
+  "expect": [
+   "data_constraints",
+   "failure",
+   "vague"
+  ],
+  "optional": [
+   "actor",
+   "lifecycle",
+   "security"
+  ],
+  "reading": {
+   "actor": "accountant",
+   "object": "invoice"
+  }
+ },
+ {
+  "id": "u1-search",
+  "domain": "ecommerce",
+  "quality": "good",
+  "title": "Product search",
+  "spec": [
+   "Shoppers can search products by name or SKU. Results appear within 1 second for catalogues of up to 100,000 products. The search ignores upper and lower case. If nothing matches, the shopper sees \"No products found\" and the five most viewed products. If the search service is down, the shopper sees an error with a retry button."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "shopper",
+   "object": "product"
+  }
+ },
+ {
+  "id": "u1-chat-limits",
+  "domain": "messaging",
+  "quality": "good",
+  "title": "Attachments",
+  "spec": [
+   "Members can attach files to a message. Each file can be up to 20 MB, and a message can have at most 10 files. Images (PNG, JPEG, WebP) show a preview; other file types show the file name and size. Files over the limit are rejected before the upload starts. If an upload fails, the member can retry it without losing the message. Attachments are deleted together with the message."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "member",
+   "object": "file"
+  }
+ },
+ {
+  "id": "u1-size-clash",
+  "domain": "messaging",
+  "quality": "bad",
+  "title": "Avatars",
+  "spec": [
+   "Users can upload an avatar. The avatar can be at most 2 MB. Avatars larger than 5 MB are rejected."
+  ],
+  "expect": [],
+  "optional": [
+   "contradiction",
+   "failure"
+  ],
+  "reading": {
+   "actor": "user",
+   "object": "avatar"
+  }
+ },
+ {
+  "id": "u1-delete-account",
+  "domain": "privacy",
+  "quality": "bad",
+  "title": "Close account",
+  "spec": [
+   "People can delete their account from the settings page. We send a confirmation email first. All personal data gets wiped soon after."
+  ],
+  "expect": [
+   "destructive",
+   "vague"
+  ],
+  "optional": [
+   "failure",
+   "actor",
+   "security"
+  ],
+  "reading": {
+   "actor": "people",
+   "object": "account"
+  }
+ },
+ {
+  "id": "u1-exam",
+  "domain": "education",
+  "quality": "good",
+  "title": "Online exam",
+  "spec": [
+   "**Students**",
+   "- can start an exam only between its opening and closing time",
+   "- can save answers as often as they like until they submit",
+   "- cannot change an answer after submitting",
+   "",
+   "**Exam rules**",
+   "- An exam lasts 90 minutes from the moment the student starts it.",
+   "- When the time is up, the system submits the saved answers automatically.",
+   "- If the connection drops, saved answers are kept and the student can continue on another device while time remains.",
+   "- Teachers see each student's start time, submit time and device in the exam log."
+  ],
+  "expect": [],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "student",
+   "object": "exam"
+  }
+ },
+ {
+  "id": "u1-flags",
+  "domain": "devops",
+  "quality": "bad",
+  "title": "Feature flags",
+  "spec": [
+   "Any engineer can turn a feature flag on in production. Changes go live immediately. Rollbacks must be fast."
+  ],
+  "expect": [
+   "vague"
+  ],
+  "optional": [
+   "permission",
+   "security",
+   "failure"
+  ],
+  "reading": {
+   "actor": "engineer",
+   "object": "feature flag"
+  }
+ },
+ {
+  "id": "u1-passive",
+  "domain": "travel",
+  "quality": "bad",
+  "title": "Trip changes",
+  "spec": [
+   "Trips can be changed after booking. A fee may be charged. Tickets can be refunded."
+  ],
+  "expect": [
+   "actor",
+   "failure"
+  ],
+  "optional": [
+   "data_constraints",
+   "security",
+   "lifecycle"
+  ]
+ }
+]
