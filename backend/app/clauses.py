@@ -48,7 +48,7 @@ PARTICLES = {
 }
 OBJECT_AFTER_PREPOSITION = {
     "sign up": {"for"}, "subscribe": {"to"}, "apply": {"for"}, "search": {"for"}, "reply": {"to"}, "respond": {"to"},
-    "comment": {"on"}, "vote": {"for", "on"}, "listen": {"to"}, "opt out": {"of"}, "opt in": {"to"}, "log in": {"to", "into"},
+    "comment": {"on"}, "vote": {"for", "on", "in"}, "listen": {"to"}, "opt out": {"of"}, "opt in": {"to"}, "log in": {"to", "into"},
     "sign in": {"to", "into"}, "register": {"for"}, "enrol": {"in", "on", "for"}, "enroll": {"in", "for"}, "participate": {"in"},
     "pay": {"for"}, "switch": {"to", "between"}, "navigate": {"to"}, "react": {"to"}, "unsubscribe": {"from"}, "donate": {"to"},
     "connect": {"to"}, "chat": {"with"}, "upgrade": {"to"}, "downgrade": {"to"}, "look": {"for", "at"}, "browse": {"through"},
@@ -56,6 +56,7 @@ OBJECT_AFTER_PREPOSITION = {
 }
 
 ACTS_ON_PEOPLE = {"invite", "add", "remove", "assign", "notify", "email", "message", "contact", "block", "ban", "suspend", "approve", "promote", "tell", "ask", "remind", "call", "hire", "help", "warn", "alert", "deactivate"}
+QUESTIONS = {"where", "whether", "how", "which", "what"}
 GIVING = {"give", "send", "assign", "offer", "show", "grant", "email", "pay", "issue", "lend", "sell", "award", "hand"}
 
 MODALS = [
@@ -113,6 +114,8 @@ class Clause:
 
     @property
     def is_action(self) -> bool:
+        if self.verb == "see" and self.force == "permission":  # "nurses can see patient charts"
+            return True
         return bool(self.verb) and not self.state and self.verb.split()[0] not in STATIVE - {"close", "show", "leave", "run", "pass", "end"}
 
     @property
@@ -411,6 +414,8 @@ def _finish(statement, text, force, actors, note, exclusive, negative, verb, tok
         rest = rest[1:]
     if rest and rest[0].lower() in OBJECT_AFTER_PREPOSITION.get(verb, ()):
         rest = rest[1:]
+    while len(rest) > 1 and (rest[0].lower() in QUESTIONS or rest[0].lower() in {"many", "much"}):
+        rest = rest[1:]
     says_that = bool(rest) and rest[0].lower() == "that" and _find_verb(rest[1:])
     target, used = (None, 0) if says_that else _noun_phrase(rest, 0)
     if target and verb in GIVING and (context.is_person(target) or target.pronoun) and used < len(rest) and (rest[used].lower() in DETERMINERS | QUANTIFIERS or rest[used][:1].isdigit()):
@@ -462,6 +467,8 @@ def _trailing_condition(text: str) -> tuple[str, str]:
     for index in range(found.end, len(tokens)):
         word = tokens[index].lower()
         if word == "once" and (index + 1 == len(tokens) or tokens[index + 1].lower() in {"a", "an", "per", "every", "daily"}):
+            continue
+        if index == found.end and word in QUESTIONS:  # "can see where every truck is"
             continue
         if word in SUBORDINATORS or (word == "as" and index + 2 < len(tokens) and tokens[index + 1].lower() in {"soon", "long"}):
             return " ".join(tokens[:index]).rstrip(" ,"), " ".join(tokens[index:])
@@ -655,7 +662,7 @@ def _separate_particle(verb: str, rest: list[str]) -> tuple[str, list[str]]:
 
 def _late_particle(verb: str, tail: list[str]) -> tuple[str, list[str]]:
     """"log the user out", "turn a flag on for 10% of traffic"."""
-    if tail and " " not in verb and tail[0].lower() in PARTICLES.get(verb, ()) and (tail[0].lower() in {"out", "off", "up", "back", "down", "over"} or len(tail) == 1 or tail[1].lower() in PREPOSITIONS):
+    if tail and " " not in verb and tail[0].lower() in PARTICLES.get(verb, ()) and (tail[0].lower() in {"out", "off", "up", "back", "down", "over"} or len(tail) == 1 or tail[1].lower() in PREPOSITIONS | {"or", "and"}):
         return f"{verb} {tail[0].lower()}", tail[1:]
     return verb, tail
 

@@ -150,7 +150,7 @@ def analyze_spec(
     plan = plan_tests(spec, primary, [(finding, issue.id) for finding, issue in issues])
     source = split_statements(source_spec_text) if source_spec_text and source_spec_text.strip() != spec_text.strip() else None
     score, score_breakdown = _score(scored, strictness, domain, overlays)
-    verdict = _verdict(score, scored)
+    verdict = _verdict(score, scored, reading)
     intent = _extract_intent(spec)
     return SpecAnalysisResponse(
         title=title.strip() or "Untitled spec",
@@ -351,8 +351,9 @@ def _severity_counts(issues: list[SpecIssue]) -> dict[Severity, int]:
     }
 
 
-def _verdict(score: int, issues: list[SpecIssue]) -> str:
-    if all(issue.severity == Severity.low for issue in issues):
+def _verdict(score: int, issues: list[SpecIssue], reading: Reading) -> str:
+    unread = reading.actor is None and reading.object is None
+    if not unread and all(issue.severity == Severity.low for issue in issues):
         return "compiles"
     if any(issue.severity == Severity.critical for issue in issues) or score < 55:
         return "does_not_compile"
@@ -362,6 +363,8 @@ def _verdict(score: int, issues: list[SpecIssue]) -> str:
 def _summary(verdict: str, issues: list[SpecIssue], reading: Reading) -> str:
     serious = sum(1 for issue in issues if issue.severity in {Severity.critical, Severity.high})
     about = f" about the {reading.object}" if reading.object else ""
+    if reading.actor is None and reading.object is None and not issues:
+        return "No clear action was found, so this result may miss problems. Say who does what."
     if verdict == "compiles":
         minor = f" It has {_count(len(issues), 'minor issue')}." if issues else ""
         return f"This spec is clear enough to build and test.{minor}"

@@ -353,6 +353,7 @@ FAILURE = (
     + "|".join(SLANG_STATES)
     + r")\b"
 )
+TOGGLES = {"turn on", "turn off", "mute", "unmute", "pause", "resume", "rewind"}
 HARMLESS = READ_ONLY | {"choose", "select", "click", "pick", "tap", "log", "sign", "follow", "unfollow", "like"}
 DELIVERY = re.compile(r"\b(?:gets?|receives?|sends?|sent|emails?|emailed|texts?)\b.*\b(?:emails?|links?|sms|text|messages?|notifications?)\b", re.I)
 
@@ -361,7 +362,7 @@ def _failure(spec: Spec) -> Iterator[Finding]:
     # "If the alert is not acknowledged within 5 minutes, ..." also describes an unhappy path.
     if spec.says(FAILURE) or spec.says(r"\bif\b[^.,;]*(?:\b(?:is|are|was|were|has|have)(?: not|n't)(?: been)? \w+ed\b|\bcannot\b|\bcan't\b)"):
         return
-    changing = [clause for clause in spec.actions if not clause.negative and clause.verb.split()[0] not in HARMLESS]
+    changing = [clause for clause in spec.actions if not clause.negative and clause.verb not in TOGGLES and clause.verb.split()[0] not in HARMLESS]
     if not changing:
         return
     known = [clause for clause in changing if clause.verb.split()[0] in VERBS]
@@ -388,6 +389,8 @@ def _security(spec: Spec) -> Iterator[Finding]:
         return
     for clause in spec.grants:
         if clause.negative or not clause.object or _is_own(spec, clause) or clause.force == "imperative":
+            continue
+        if clause.actors and all(actor.head in SYSTEM_NOUNS for actor in clause.actors):
             continue
         action = canonical(clause.verb)
         public = action == "share" and re.search(r"\bpublic\b", clause.tail, re.I)

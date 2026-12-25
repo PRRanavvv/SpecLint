@@ -38,7 +38,7 @@ class Conflict:
 def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
     found: list[Conflict] = []
     seen: set[tuple[int, int]] = set()
-    for first, second in combinations(clauses, 2):
+    for first, second in _comparable_pairs(clauses):
         key = (first.statement, second.statement)
         if key in seen:
             continue
@@ -48,6 +48,20 @@ def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
                 found.append(conflict)
                 break
     return found
+
+
+def _comparable_pairs(clauses: list[Clause]) -> list[tuple[Clause, Clause]]:
+    """Only rules about the same thing can conflict, so long specs do not need every pair compared."""
+    distinct = {(clause.text.lower(), clause.condition.lower(), tuple(actor.label for actor in clause.actors)): clause for clause in reversed(clauses)}
+    by_thing: dict[str, list[int]] = {}
+    kept = list(reversed(distinct.values()))
+    for index, clause in enumerate(kept):
+        limit = _size_limit(clause)
+        names = {phrase.head for phrase in (clause.object, clause.subject) if phrase and phrase.head} | ({limit[0]} if limit else set())
+        for name in names:
+            by_thing.setdefault(name, []).append(index)
+    pairs = {pair for indexes in by_thing.values() for pair in combinations(indexes, 2)}
+    return [(kept[first], kept[second]) for first, second in sorted(pairs)]
 
 
 def canonical(verb: str) -> str:

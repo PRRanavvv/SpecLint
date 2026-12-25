@@ -1,5 +1,7 @@
 """How the analyzer reads a spec: layout, sentence structure, tests and traceability."""
 
+import time
+
 import pytest
 
 from backend.app.analyzer import analyze_spec
@@ -295,3 +297,45 @@ def test_people_are_learned_from_the_spec_not_only_from_a_list():
 def test_things_that_can_do_something_are_not_people():
     report = analyze_spec("Uploads", "Members can upload a file. A file can contain up to 100 pages. The link can open the file.")
     assert report.intent.actors == ["member"]
+
+
+def test_scheduled_system_work_is_not_an_abuse_risk():
+    report = analyze_spec("Cleanup", "The system shall delete temporary files after 2 days. If a deletion fails, the system retries it.")
+    assert "Security and abuse controls are unstated" not in titles(report)
+
+
+def test_display_toggles_do_not_need_a_failure_path():
+    report = analyze_spec("Player", "Listeners can turn subtitles on or off. Listeners can mute the player.")
+    assert "Failure behavior is not specified" not in titles(report)
+
+
+@pytest.mark.parametrize("spec, actor, object_", [
+    ("Dispatchers can see where each truck is.", "dispatcher", "truck"),
+    ("Nurses can see patient charts.", "nurse", "patient chart"),
+    ("Managers can check how many orders are open.", "manager", "order"),
+    ("Residents can vote in a survey once.", "resident", "survey"),
+])
+def test_things_people_look_at_or_vote_in_are_objects(spec, actor, object_):
+    reading = analyze_spec("Overview", spec).reading
+    assert (reading.actor, reading.object) == (actor, object_)
+
+
+def test_permission_tables_are_read_as_rules():
+    report = analyze_spec("Access", "| Role | Can | Cannot |\n|---|---|---|\n| Admin | delete projects | delete the workspace |\n| Member | view projects | |")
+    names = [test.name for test in report.acceptance_tests]
+    assert names[:3] == ["Admin can delete the project", "Admin cannot delete the workspace", "Member can view the project"]
+    assert ["delete projects"] in [issue.evidence_quotes for issue in report.issues]
+
+
+def test_a_spec_with_nothing_readable_does_not_compile_cleanly():
+    report = analyze_spec("Fields", "Titles are 80 characters. Due dates are optional.")
+    assert report.reading.object is None and report.verdict != "compiles"
+    assert "No clear action" in report.summary
+
+
+def test_a_spec_at_the_size_limit_is_quick():
+    text = " ".join(f"Role{number} can edit item{number} reports." for number in range(400))[:12000]
+    started = time.perf_counter()
+    analyze_spec("Long", text)
+    analyze_spec("Long", ("Users can upload files. " * 500)[:12000])
+    assert time.perf_counter() - started < 2.5

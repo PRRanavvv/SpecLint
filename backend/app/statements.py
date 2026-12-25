@@ -46,7 +46,7 @@ class Statement:
 
 @dataclass
 class _Line:
-    kind: str  # heading, bullet, step, plain or blank
+    kind: str  # heading, bullet, step, row, plain or blank
     body: str
     indent: int = 0
     word: str = ""
@@ -81,6 +81,9 @@ def split_statements(spec_text: str) -> list[Statement]:
             statements.append(Statement(body, body, last_step, section, in_scope, background, scenario))
             continue
 
+        if line.kind == "row":
+            statements.append(Statement(f"{line.word} {body}", body, "text", section, in_scope, background))
+            continue
         if line.kind == "bullet":
             lead_ins = [item for item in lead_ins if item[0] < line.indent]
         else:
@@ -126,7 +129,8 @@ def _classify(spec_text: str) -> list[_Line]:
     steps = [match.group("word").lower() for raw in raw_lines if (match := GHERKIN_STEP.match(_unbullet(raw)))]
     is_gherkin = "then" in steps and ("when" in steps or "given" in steps)
     lines: list[_Line] = []
-    for raw in raw_lines:
+    columns: list[str] = []
+    for position, raw in enumerate(raw_lines):
         if not raw.strip() or raw.strip().startswith("```") or TABLE_RULE.match(raw) or re.fullmatch(r"\s*([-*_=]\s?){3,}", raw):
             lines.append(_Line("blank", ""))
         elif match := HEADING.match(raw) or GHERKIN_BLOCK.match(raw):
@@ -138,7 +142,14 @@ def _classify(spec_text: str) -> list[_Line]:
         elif match := BULLET.match(raw):
             lines.append(_Line("bullet", match.group("body"), len(match.group("indent"))))
         elif raw.strip().startswith("|"):
-            lines.append(_Line("bullet", " ".join(cell.strip() for cell in raw.strip(" |").split("|"))))
+            cells = [cell.strip() for cell in raw.strip().strip("|").split("|")]
+            if position + 1 < len(raw_lines) and TABLE_RULE.match(raw_lines[position + 1]):
+                columns = cells
+            elif any(MODAL_START.match(column) for column in columns[1:]):  # "| Role | Can | Cannot |"
+                rules = [(column, cell) for column, cell in zip(columns[1:], cells[1:]) if MODAL_START.match(column) and re.search(r"\w{2}", cell)]
+                lines.extend(_Line("row", cell, word=f"{cells[0]} {column.lower()}") for column, cell in rules)
+            else:
+                lines.append(_Line("bullet", " ".join(cells)))
         else:
             lines.append(_Line("plain", raw.strip(), len(raw) - len(raw.lstrip())))
     return lines
