@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 import re
 
-from .clauses import Clause, NounPhrase, noun_phrase
+from .clauses import Clause, NounPhrase, event_subject, noun_phrase
 from .contradictions import canonical, find_conflicts
 from .models import IssueType, Severity, Strictness
 from .statements import Statement
@@ -192,7 +192,8 @@ SURE_SENSITIVE = {"delete", "export", "invite", "transfer", "approve", "revoke",
 MAYBE_SENSITIVE = {"share", "archive", "publish", "assign", "suspend", "demote"}
 OWN_ITEM = re.compile(r"\btheir own\b|\bthey (?:own|created|uploaded|wrote|made|posted)\b|\b(?:cart|basket|bag|wish ?list|watch ?list|favou?rites|shortlist)\b", re.I)
 PUBLIC_LINK = r"\b(?:public|shareable|shared)\b.{0,40}\blink\b|\blink\b.{0,40}\bpublic\b|\bwithout (?:signing in|login|logging in|authentication|an account)\b"
-DENIAL = r"\b(?:403|401|access denied|permissions?|not (?:allowed|permitted|authori[sz]ed)|unauthori[sz]ed|roles?)\b"
+HTTP_ERROR = r"\b[45]\d\d (?:errors?|responses?|status|pages?|codes?|not found|forbidden|unauthori[sz]ed)\b|\b(?:errors?|status(?: code)?|code|http|returns?|gets?|sees?|responds? with|shows?)(?: is| an?)? [45]\d\d(?=\s*(?:[.,;:)]|$|\b(?:and|or|when|if|with|for)\b))"
+DENIAL = rf"{HTTP_ERROR}|\b(?:access denied|permissions?|not (?:allowed|permitted|authori[sz]ed)|unauthori[sz]ed|roles?)\b"
 
 
 def _is_own(spec: Spec, clause: Clause) -> bool:
@@ -348,8 +349,8 @@ def _data_constraints(spec: Spec) -> Iterator[Finding]:
 
 
 FAILURE = (
-    r"\b(?:errors?|fail(?:s|ed|ure|ures|ing)?|fallback|retr(?:y|ies|ied)|tim(?:e|es|ed) out|timeouts?|offline|reject(?:s|ed)|refused?|declined|denied|invalid|unavailable|bounces?|"
-    r"could not|unable to|not found|already (?:taken|exists?|used|registered)|no (?:signal|connection)|(?:connection|network|server|service|app|system) (?:drops?|crashes|breaks|(?:is|goes) (?:down|lost|out))|crash(?:es|ed)?|(?:is|are|gets?) disconnected|roll(?:s|ed)? (?:\w+ ){0,2}back|[45]\d\d|out of stock|empty state|(?:can ?not|can't) be (?:saved|sent|reached|delivered|completed|processed|loaded)|"
+    HTTP_ERROR + r"|\b(?:errors?|fail(?:s|ed|ure|ures|ing)?|fallback|retr(?:y|ies|ied)|tim(?:e|es|ed) out|timeouts?|offline|reject(?:s|ed)|refused?|declined|denied|invalid|unavailable|bounces?|"
+    r"could not|unable to|not found|already (?:taken|exists?|used|registered)|no (?:signal|connection)|(?:connection|network|server|service|app|system) (?:drops?|crashes|breaks|(?:is|goes) (?:down|lost|out))|crash(?:es|ed)?|(?:is|are|gets?) disconnected|roll(?:s|ed)? (?:\w+ ){0,2}back|out of stock|empty state|(?:can ?not|can't) be (?:saved|sent|reached|delivered|completed|processed|loaded)|"
     + "|".join(SLANG_STATES)
     + r")\b"
 )
@@ -358,9 +359,30 @@ HARMLESS = READ_ONLY | {"choose", "select", "click", "pick", "tap", "log", "sign
 DELIVERY = re.compile(r"\b(?:gets?|receives?|sends?|sent|emails?|emailed|texts?)\b.*\b(?:emails?|links?|sms|text|messages?|notifications?)\b", re.I)
 
 
+GOES_WRONG = re.compile(
+    r"\b(?:not|no|none|nobody|nothing|never|without|cannot|wrong|missing|lost|loses?|full|empty|taken|gone|closed|sold|late|broken|blocked|unknown|expired|"
+    r"duplicate|too \w+|(?:larger|longer|more|less|fewer) than|over the|above the|below the|runs? out|stops?|dies|jams?|breaks?)\b|n't\b",
+    re.I,
+)
+SAYS_SO = re.compile(r"\b(?:sees?|shows?|displays?|gets?|receives?|told|shown|says?)\b.*(?:\b(?:message|warning|notice|reason|alert)\b|[\"“])", re.I)
+HOLDS = re.compile(r"\b(?:stays?|remains?|keeps?|kept|disabled|waits?|refused|skipped|try again)\b", re.I)
+
+
+def _handles_trouble(spec: Spec) -> bool:
+    """"If the printer runs out of paper, the job stays in the queue" - no failure word, but a failure all the same."""
+    for clause in spec.clauses:
+        match = re.match(r"if\s+(.+)", clause.condition, re.I)
+        if not match or not (SAYS_SO.search(clause.text) or HOLDS.search(clause.text)):
+            continue
+        about = event_subject(match.group(1))
+        if GOES_WRONG.search(match.group(1)) or about and about.label and not spec.is_person(about):
+            return True
+    return False
+
+
 def _failure(spec: Spec) -> Iterator[Finding]:
     # "If the alert is not acknowledged within 5 minutes, ..." also describes an unhappy path.
-    if spec.says(FAILURE) or spec.says(r"\bif\b[^.,;]*(?:\b(?:is|are|was|were|has|have)(?: not|n't)(?: been)? \w+ed\b|\bcannot\b|\bcan't\b)"):
+    if spec.says(FAILURE) or spec.says(r"\bif\b[^.,;]*(?:\b(?:is|are|was|were|has|have)(?: not|n't)(?: been)? \w+ed\b|\bcannot\b|\bcan't\b)") or _handles_trouble(spec):
         return
     changing = [clause for clause in spec.actions if not clause.negative and clause.verb not in TOGGLES and clause.verb.split()[0] not in HARMLESS]
     if not changing:

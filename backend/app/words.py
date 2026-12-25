@@ -101,7 +101,10 @@ NOT_PEOPLE = set(
     pointer browser computer router adapter newsletter parameter character cover paper poster sticker trigger cluster parser
     loader spinner slider picker answer quarter semester weather water summer winter tier barrier identifier provider-id motor
     author-id mirror indicator processor calculator generator simulator refrigerator tracker locker drawer buffer center centre
-    chapter charter voucher other another customer-id bumper freezer cooler heater boiler tracker launcher helper chat-bot""".split()
+    chapter charter voucher other another customer-id bumper freezer cooler heater boiler tracker launcher helper chat-bot
+    detector projector charger speaker amplifier transmitter transponder conveyor elevator escalator compressor ventilator
+    regulator resistor capacitor breaker washer dryer dishwasher toaster blender mixer sprinkler beeper buzzer breathalyzer
+    defibrillator humidifier purifier inverter alternator receiver rotor reactor tractor trailer camcorder""".split()
 )
 SYSTEM_NOUNS = set(
     """system app application platform site website service server api backend frontend software product tool bot page screen form
@@ -175,6 +178,20 @@ def participle(verb: str) -> str:
     return f"{form} {rest}".strip()
 
 
+def present(verb: str) -> str:
+    """"apply" -> "applies", "log out" -> "logs out"."""
+    head, _, rest = verb.partition(" ")
+    if head in {"have", "do", "go"}:
+        form = {"have": "has", "do": "does", "go": "goes"}[head]
+    elif re.search(r"(?:s|x|z|ch|sh|do)$", head):
+        form = f"{head}es"
+    elif re.search(r"[^aeiou]y$", head):
+        form = f"{head[:-1]}ies"
+    else:
+        form = f"{head}s"
+    return f"{form} {rest}".strip()
+
+
 _BASE_BY_PARTICIPLE = {participle(verb): verb for verb in sorted(VERBS | set(IRREGULAR_PARTICIPLES)) if verb != "get"}
 
 
@@ -222,6 +239,6 @@ def is_person(noun: str | None) -> bool:
     noun = singular(noun.lower())
     if noun in PEOPLE:
         return True
-    if noun in NOT_PEOPLE or noun in SYSTEM_NOUNS:
+    if noun in NOT_PEOPLE or noun in SYSTEM_NOUNS or noun.endswith("meter"):
         return False
     return len(noun) > 4 and bool(re.search(r"(?:er|or|ist|ian|eer|ee|man|woman)$", noun)) and noun not in {"committee", "coffee", "degree"}

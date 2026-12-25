@@ -26,7 +26,7 @@ from .words import (
     singular,
 )
 
-TOKEN = re.compile(r'"[^"]*"|“[^”]*”|[A-Za-z0-9$€£#@][\w$€£#@%\'’./+-]*|[,;:()/]')
+TOKEN = re.compile(r'"[^"]*"|“[^”]*”|\d{1,2}:\d{2}\b|\d{1,3}(?:,\d{3})+(?![\d,])|[A-Za-z0-9$€£#@][\w$€£#@%\'’./+-]*|[,;:()/]')
 
 BE = {"is", "are", "was", "were", "be", "been", "being", "gets"}
 DETERMINERS = {"a", "an", "the", "this", "that", "these", "those", "their", "his", "her", "its", "my", "our", "your", "own", "whose"}
@@ -37,11 +37,11 @@ SUBORDINATORS = {"when", "whenever", "if", "unless", "until", "till", "before", 
 RELATIVES = {"who", "whom", "that", "which", "whose", "whoever"}
 CONJUNCTIONS = {"and", "or", "but", "then", ","}
 MEASURES = {"second", "minute", "hour", "day", "week", "month", "year", "time", "percent", "%", "character", "word", "mb", "gb", "kb", "tb", "byte", "ms", "degree", "times", "attempt", "business"}
-ADVERBS = {"also", "always", "never", "only", "not", "then", "automatically", "just", "still", "again", "now", "even", "anonymously", "online", "offline", "immediately", "instantly", "ever", "already", "either", "no", "longer", "first", "instead", "later", "later,", "both", "additionally", "optionally", "currently"}
+ADVERBS = {"also", "always", "never", "only", "not", "then", "automatically", "just", "still", "again", "now", "even", "anonymously", "online", "offline", "immediately", "instantly", "ever", "already", "either", "no", "longer", "first", "instead", "later", "later,", "both", "additionally", "optionally", "currently", "twice"}
 LY_ADJECTIVES = {"daily", "weekly", "monthly", "yearly", "hourly", "quarterly", "early", "friendly", "family", "reply", "supply", "assembly", "anomaly", "only", "likely", "elderly", "nightly", "bimonthly", "july", "italy", "fly", "apply"}
 
 PARTICLES = {
-    "sign": {"up", "in", "out"}, "log": {"in", "out", "off"}, "turn": {"on", "off"}, "switch": {"on", "off"}, "opt": {"in", "out"},
+    "sign": {"up", "in", "out", "off"}, "log": {"in", "out", "off"}, "turn": {"on", "off"}, "switch": {"on", "off"}, "opt": {"in", "out"},
     "check": {"in", "out"}, "roll": {"back"}, "set": {"up"}, "back": {"up"}, "fill": {"in", "out"}, "clock": {"in", "out"},
     "pick": {"up"}, "drop": {"off"}, "look": {"up"}, "carry": {"out"}, "shut": {"down"}, "hand": {"over"}, "scale": {"up", "down"},
     "cash": {"out"}, "top": {"up"}, "call": {"off"}, "send": {"back"}, "give": {"back"}, "lock": {"out"}, "add": {"up"},
@@ -302,7 +302,8 @@ def _coordinate(text: str, kind: str) -> list[str]:
                 return pieces + _coordinate(" ".join(subject + right), kind)
             if split == "verb":
                 pieces.append(" ".join(current))
-                current = [*shared, right[0]]
+                instead = verb.negative and right[0].lower() in {"see", "get", "receive"}  # "cannot book and see an error"
+                current = [*(tokens[: verb.start] if instead else shared), right[0]]
                 has_object = False
                 index = skip + 1
                 continue
@@ -417,7 +418,7 @@ def _simple_clause(text: str, condition: str, statement: Statement, context: _Co
 
 def _finish(statement, text, force, actors, note, exclusive, negative, verb, tokens, end, condition, context, certain=True) -> Clause:
     verb, rest = _separate_particle(verb, tokens[end:])
-    while rest and (rest[0].lower() in ADVERBS - {"no", "both"} or (rest[0].lower().endswith("ly") and rest[0].lower() not in LY_ADJECTIVES)):
+    while rest and (rest[0].lower() in ADVERBS - {"no", "both"} and not _names_a_kind(rest, 0) or (rest[0].lower().endswith("ly") and rest[0].lower() not in LY_ADJECTIVES)):
         rest = rest[1:]
     if rest and rest[0].lower() in OBJECT_AFTER_PREPOSITION.get(verb, ()):
         rest = rest[1:]
@@ -473,7 +474,7 @@ def _trailing_condition(text: str) -> tuple[str, str]:
         return text, ""
     for index in range(found.end, len(tokens)):
         word = tokens[index].lower()
-        if word == "once" and (index + 1 == len(tokens) or tokens[index + 1].lower() in {"a", "an", "per", "every", "daily"}):
+        if word == "once" and (index + 1 == len(tokens) or tokens[index + 1].lower() in {"a", "an", "per", "every", "daily", ",", "right"}):
             continue
         if index == found.end and word in QUESTIONS:  # "can see where every truck is"
             continue
@@ -705,6 +706,11 @@ def _subject(tokens: list[str], context: _Context) -> tuple[list[NounPhrase], st
             return [replace(known, text=tokens[0], pronoun=word not in {"we", "you"})], "", exclusive, negative
         return [NounPhrase(tokens[0], "", "", pronoun=True)], "", exclusive, negative
 
+    if lowered[:1] in (["up"], ["at"], ["no"]) and LIMIT.match(" ".join(tokens[:5])):  # "up to 5 photos"
+        phrase, used = _noun_phrase(tokens, 0)
+        if phrase:
+            return [phrase], " ".join(tokens[used:]), exclusive, False
+
     phrases: list[NounPhrase] = []
     note: list[str] = []
     part: list[str] = []
@@ -760,8 +766,14 @@ def _agents(rest: list[str], context: _Context) -> tuple[list[NounPhrase], bool,
     return [], False, rest
 
 
-LIMIT = re.compile(r"^(?:(?:up to|at most|no more than|not more than|a maximum of|maximum|max|fewer than|less than|more than|only|exactly|at least)\s+)?(?P<number>\d[\d,.]*|one|two|three|four|five|six|seven|eight|nine|ten)(?![\w-])", re.I)
+LIMIT = re.compile(r"^(?:(?:between \d[\d,.]* and|up to|at most|no more than|not more than|a maximum of|maximum|max|fewer than|less than|more than|only|exactly|at least)\s+)?(?P<number>\d[\d,.]*|one|two|three|four|five|six|seven|eight|nine|ten)(?![\w-])", re.I)
 NUMBER_WORDS = {word: value for value, word in enumerate("zero one two three four five six seven eight nine ten".split())}
+
+
+def _names_a_kind(tokens: list[str], index: int) -> bool:
+    """"online orders" are a kind of order; "report a leak online" says how."""
+    after = tokens[index + 1].lower() if index + 1 < len(tokens) else ""
+    return tokens[index].lower() in {"online", "offline"} and after[:1].isalpha() and after not in PREPOSITIONS | SUBORDINATORS | CONJUNCTIONS | RELATIVES | DETERMINERS | ADVERBS
 
 
 def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]:
@@ -806,11 +818,11 @@ def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]
                 return replace(inner, text=" ".join(tokens[start:used])), used
         if word in PREPOSITIONS | SUBORDINATORS | RELATIVES | CONJUNCTIONS | {"of", ";", ":", "(", ")", "not"}:
             break
-        if words and (word in DETERMINERS | {"every", "each", "all"} or word in ADVERBS - {"online", "offline"}):
+        if words and (word in DETERMINERS | {"every", "each", "all"} or word in ADVERBS and not _names_a_kind(tokens, index)):
             break
         if words and word.endswith("ly") and word not in LY_ADJECTIVES:
             break
-        if words and word in BE:
+        if words and (word in BE or after == "than" and re.search(r"(?:er|more|less)$", word)):  # "a file larger than"
             break
         if words and base_of_participle(word) and word not in {"set", "read", "cut", "put", "run", "split"} and (after in PREPOSITIONS or not after and word.endswith("ed")):
             break

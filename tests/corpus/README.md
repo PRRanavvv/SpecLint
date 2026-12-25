@@ -41,9 +41,18 @@ not independent accuracy. Use a holdout set in the same format for that.
 | `reset_link`, `reset_identity`, `password_reuse`, `auto_login`, `public_link` | Account and link safety. |
 | `no_hard_rules` | Ruthless mode only: no must/cannot/only rule. |
 
-## Later batches
+## Files
 
-`unseen/` holds specs written after the rules. Each batch was labelled and committed before its first run,
-and `results/unseen-N-first-run.json` is that first run. Batches 1 and 2 were then used to improve
-the rules, so they are regression tests now. Batch 3 was run once and not tuned to.
-`results/*baseline.json` is the analyzer from before this work (commit 57f3ea7) on the same specs.
+| File | Specs | What it holds |
+|---|---|---|
+| `brief.json` | 20 | Cases built around the launch brief: extraction, substrings, contradictions. |
+| `good.json` | 14 | Thorough specs that must compile. |
+| `bad.json` | 17 | Specs with real gaps. |
+| `format.json` | 12 | The same spec in different layouts. |
+| `coverage.json` | 5 | Rules the other files did not reach. |
+| `batch-1.json`, `batch-2.json`, `batch-3.json` | 24, 24, 20 | Written after the rules, then used to improve them. |
+
+Each batch was labelled and committed before its first run, and `results/unseen-N-first-run.json` is
+that first run. All three have since been used to improve the rules, so they are regression tests now
+and say nothing about unseen specs. `results/unseen-N-baseline.json` and `results/baseline.json` are
+the analyzer from before this work (commit 57f3ea7) on the same specs.
