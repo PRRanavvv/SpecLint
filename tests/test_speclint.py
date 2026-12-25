@@ -549,7 +549,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertIn("Unverifiable language needs a measurable target", issue_titles)
         self.assertLess(report.score, 40)
         self.assertEqual(report.verdict, "does_not_compile")
-        self.assertIn("Primary object: password reset token.", report.rewritten_spec)
+        self.assertIn("Primary object: reset link.", report.rewritten_spec)
         self.assertNotIn("reset the password reset token", report.rewritten_spec)
 
     def test_file_upload_prefers_file_and_flags_shared_delete_gaps(self):
@@ -595,14 +595,15 @@ class SpecLintTests(unittest.TestCase):
 
         self.assertIn("Primary object: review.", review_report.rewritten_spec)
         self.assertIn("Primary object: member.", member_report.rewritten_spec)
-        self.assertIn("Primary object: unspecified.", vague_report.rewritten_spec)
+        self.assertIsNone(vague_report.reading.object)
+        self.assertNotIn("unspecified", vague_report.rewritten_spec)
         self.assertIn(
             "Primary object could not be determined. Spec may be too vague to compile.",
             {issue.title for issue in vague_report.issues},
         )
         self.assertEqual(vague_report.verdict, "does_not_compile")
         self.assertNotIn("Primary object: user.", vague_report.rewritten_spec)
-        self.assertTrue(
+        self.assertFalse(
             any("complete the requested action" in test.when for test in vague_report.acceptance_tests)
         )
 
