@@ -1,0 +1,200 @@
+"""Find pairs of rules that cannot both hold.
+
+Two rules are only compared when they share an action and an object. Anything that could explain
+the difference (another actor, a condition, "their own", "that are locked") means there is no
+contradiction, or at most one worth checking.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from itertools import combinations
+import re
+
+from .clauses import Clause, NounPhrase
+from .words import SAME_ACTION, SYSTEM_NOUNS, singular
+
+SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800, "month": 2592000, "year": 31536000}
+DURATION = re.compile(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:working |business |calendar )?(second|minute|hour|day|week|month|year)s?\b", re.I)
+NUMBER_WORDS = {word: value for value, word in enumerate("zero one two three four five six seven eight nine ten".split())}
+SIZE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(KB|MB|GB|TB|characters?|words?)\b", re.I)
+SIZE_UNITS = {"kb": ("bytes", 1), "mb": ("bytes", 1000), "gb": ("bytes", 10**6), "tb": ("bytes", 10**9), "character": ("character", 1), "word": ("word", 1)}
+UPPER_BOUND = re.compile(r"\b(?:up to|at most|maximum|max|no (?:more|larger|longer|bigger) than|limited to|limit)\b", re.I)
+IMMEDIATELY = re.compile(r"\b(?:immediately|instantly|right away|straight away|at once)\b", re.I)
+UNRESTRICTIVE = re.compile(r"\b(?:at any time|anytime|any time|at all|ever|whenever (?:they|he|she|you) (?:want|like)s?|permanently|again)\b", re.I)
+TIME_LIMIT = re.compile(r"^(?:within|for|until|up to|before|after|during|only)\b", re.I)
+VAGUE_GROUPS = {"staff", "team", "people", "member", "user", "person", "employee"}
+
+
+@dataclass(frozen=True)
+class Conflict:
+    first: Clause
+    second: Clause
+    sure: bool
+    reason: str
+
+
+def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
+    found: list[Conflict] = []
+    seen: set[tuple[int, int]] = set()
+    for first, second in combinations(clauses, 2):
+        key = (first.statement, second.statement)
+        if key in seen:
+            continue
+        for check in (_opposite, _exclusive, _keeps_and_deletes, _different_time, _different_limit):
+            if conflict := check(first, second):
+                seen.add(key)
+                found.append(conflict)
+                break
+    return found
+
+
+def canonical(verb: str) -> str:
+    return SAME_ACTION.get(verb, verb)
+
+
+def _target(clause: Clause) -> NounPhrase | None:
+    return clause.object or clause.subject
+
+
+def _same_thing(first: NounPhrase | None, second: NounPhrase | None) -> bool:
+    return bool(first and second and first.head and first.head == second.head)
+
+
+def _same_action(first: Clause, second: Clause) -> bool:
+    return first.is_action and second.is_action and canonical(first.verb) == canonical(second.verb) and bool(first.object) and _same_thing(first.object, second.object)
+
+
+def _restriction(clause: Clause) -> str:
+    return UNRESTRICTIVE.sub("", " ".join((clause.tail, clause.condition))).strip(" ,;").lower()
+
+
+def _actors_overlap(allowed: Clause, denied: Clause) -> bool | None:
+    """True when the ban covers someone who has the permission, None when that is unclear."""
+    if not denied.actors or not allowed.actors:
+        return True
+    result: bool | None = False
+    for banned in denied.actors:
+        for actor in allowed.actors:
+            if banned.quantifier in {"all", "any", "every", "no"} and banned.head in {"user", "one", "anyone", "everyone", "person"}:
+                return True
+            if actor.quantifier in {"all", "any", "every"} and actor.head in {"user", "anyone", "everyone", "person"} or actor.head in {"anyone", "everyone"}:
+                result = None
+            if banned.head != actor.head:
+                continue
+            if banned.modifiers == actor.modifiers:
+                return True
+            if not banned.modifiers:
+                result = None
+    return result
+
+
+def _opposite(first: Clause, second: Clause) -> Conflict | None:
+    if first.negative == second.negative or not _same_action(first, second):
+        return None
+    allowed, denied = (second, first) if first.negative else (first, second)
+    if denied.force not in {"permission", "obligation", "fact"} or denied.actor_note:
+        return None
+    overlap = _actors_overlap(allowed, denied)
+    if overlap is False:
+        return None
+    thing, banned = allowed.object, denied.object
+    if banned.modifiers - thing.modifiers or (banned.owned and not thing.owned):
+        return None
+    limits, ban_limits = _restriction(allowed), _restriction(denied)
+    if ban_limits and ban_limits != limits or banned.limit is not None:
+        return None
+    narrower = bool(thing.modifiers - banned.modifiers or (thing.owned and not banned.owned) or allowed.actor_note or allowed.condition)
+    timed = bool(limits and limits != ban_limits and TIME_LIMIT.match(limits))
+    sure = overlap is True and not narrower and not timed
+    return Conflict(first, second, sure, "One rule allows this action and the other forbids it.")
+
+
+def _exclusive(first: Clause, second: Clause) -> Conflict | None:
+    if not (first.exclusive or second.exclusive) or first.negative or second.negative or not _same_action(first, second):
+        return None
+    only, other = (first, second) if first.exclusive else (second, first)
+    if not only.actors or not other.actors or other.force not in {"permission", "obligation"} or other.actors[0].head in SYSTEM_NOUNS:
+        return None
+    if only.condition or other.condition or only.object.modifiers != other.object.modifiers or only.object.owned != other.object.owned:
+        return None
+    allowed = {actor.head for actor in only.actors}
+    outsiders = [actor for actor in other.actors if actor.head not in allowed]
+    if not outsiders:
+        return None
+    sure = not allowed & VAGUE_GROUPS and _restriction(only) == _restriction(other)
+    names = " or ".join(actor.label for actor in only.actors)
+    return Conflict(first, second, sure, f"One rule limits this action to the {names}, and the other also allows the {outsiders[0].label}.")
+
+
+def _duration(clause: Clause) -> tuple[int, str] | None:
+    text = " ".join((clause.tail, clause.condition)).strip().lower()
+    matches = DURATION.findall(text)
+    if len(matches) != 1:
+        return None
+    number, unit = matches[0]
+    amount = NUMBER_WORDS.get(number) if number in NUMBER_WORDS else int(number)
+    return amount * SECONDS[unit], re.sub(r"\s+", " ", DURATION.sub("", text)).strip(" ,;")
+
+
+def _keeps_and_deletes(first: Clause, second: Clause) -> Conflict | None:
+    verbs = {canonical(first.verb), canonical(second.verb)}
+    if verbs != {"keep", "delete"} or first.negative or second.negative or not _same_thing(first.object, second.object):
+        return None
+    if first.object.modifiers != second.object.modifiers and first.object.modifiers and second.object.modifiers:
+        return None
+    keep, delete = (first, second) if canonical(first.verb) == "keep" else (second, first)
+    kept = _duration(keep)
+    if not kept or kept[1] != "for" or delete.force != "fact":
+        return None
+    deleted = _duration(delete)
+    if IMMEDIATELY.search(delete.tail) and not delete.condition:
+        deleted = (0, "after")
+    if not deleted or deleted[1] != "after" or deleted[0] == kept[0]:
+        return None
+    return Conflict(first, second, deleted[0] < kept[0], "One rule keeps this data for longer than the other rule allows.")
+
+
+def _different_time(first: Clause, second: Clause) -> Conflict | None:
+    if first.negative or second.negative or not first.verb or first.verb != second.verb or first.state or second.state:
+        return None
+    left, right = _target(first), _target(second)
+    if not _same_thing(left, right) or left.modifiers != right.modifiers or left.owned != right.owned:
+        return None
+    if {actor.label for actor in first.actors} != {actor.label for actor in second.actors} or first.actor_note != second.actor_note:
+        return None
+    one, two = _duration(first), _duration(second)
+    if not one or not two or one[1] != two[1] or one[0] == two[0]:
+        return None
+    return Conflict(first, second, True, "The two rules give different times for the same thing.")
+
+
+def _size_limit(clause: Clause) -> tuple[str, str, float, frozenset[str]] | None:
+    match = SIZE.search(clause.text)
+    if not match or not UPPER_BOUND.search(clause.text) or clause.negative:
+        return None
+    thing = _target(clause)
+    if not thing:
+        return None
+    words = [word for word in singular(thing.label.lower()).split() if word not in {"maximum", "max", "size", "length", "limit", "total"}]
+    if not words:
+        return None
+    unit, factor = SIZE_UNITS[singular(match.group(2).lower())]
+    return words[-1], unit, float(match.group(1)) * factor, frozenset(words[:-1])
+
+
+def _different_limit(first: Clause, second: Clause) -> Conflict | None:
+    people = [{actor.label for actor in clause.actors} for clause in (first, second)]
+    if first.condition or second.condition or people[0] and people[1] and people[0] != people[1]:
+        return None
+    reason = "The two rules set different limits for the same thing."
+    one, two = _size_limit(first), _size_limit(second)
+    if one and two and one[:2] == two[:2] and one[3] == two[3] and one[2] != two[2]:
+        return Conflict(first, second, True, reason)
+    if (
+        first.object and second.object and first.object.limit and second.object.limit and first.object.limit != second.object.limit
+        and first.verb == second.verb and first.negative == second.negative and first.object.label == second.object.label
+        and first.tail.lower() == second.tail.lower() and people[0] == people[1]
+    ):
+        return Conflict(first, second, True, reason)
+    return None
