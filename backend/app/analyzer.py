@@ -192,7 +192,10 @@ def _validate(spec_text: str, clauses: list[Clause]) -> None:
         clause.force != "fact" or clause.is_action or re.search(r"\d", f"{clause.text} {clause.condition}") for clause in clauses
     )
     if len(tokens) < 3 or not has_requirement or _weird_token_ratio(tokens) >= 0.45:
-        raise SpecInputError("IMPROPER INPUT")
+        raise SpecInputError(
+            "This doesn't read as a requirement yet. Say who does what, for example: "
+            "Patients can cancel an appointment until 24 hours before it starts."
+        )
 
 
 # Reading
@@ -288,6 +291,7 @@ def _issue(finding: Finding, spec: Spec) -> SpecIssue:
         why_it_matters=finding.why,
         suggestion=finding.fix,
         test_prompt=finding.question,
+        to_answer=[ask.line for ask in finding.asks],
     )
 
 

@@ -452,3 +452,20 @@ def test_the_longest_rewrite_still_fits_the_api(size):
     first = client.post("/api/analyze", json={"title": "Long", "spec_text": text}).json()
     second = client.post("/api/analyze", json={"title": "Long", "spec_text": first["rewritten_spec"], "source_spec_text": text})
     assert second.status_code == 200 and second.json()["score"] == first["score"]
+
+
+# What the Fix button adds to a spec
+
+
+@corpus
+def test_a_fix_adds_the_question_and_only_an_answer_settles_it(spec_id, reports):
+    report, text = reports[spec_id], spec_text(SPECS[spec_id])
+    for issue in report.issues:
+        assert issue.to_answer or issue.title == "An open question is still unanswered"
+        if not issue.to_answer:
+            continue
+        added = f"{text}\n\n## Decisions\n" + "\n".join(issue.to_answer)
+        asked = analyze(added, SPECS[spec_id]["title"])
+        assert (asked.score, found(asked)) == (report.score, found(report))
+        answered = analyze(fill(added, real_answer), SPECS[spec_id]["title"])
+        assert answered.score > report.score or report.score == 0

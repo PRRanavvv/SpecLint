@@ -388,7 +388,7 @@ class SpecLintTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["detail"], "IMPROPER INPUT")
+        self.assertIn("doesn't read as a requirement yet", response.json()["detail"])
 
     def test_rejects_text_with_no_extractable_requirement_intent(self):
         client = TestClient(app)
@@ -406,7 +406,7 @@ class SpecLintTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["detail"], "IMPROPER INPUT")
+        self.assertIn("doesn't read as a requirement yet", response.json()["detail"])
 
     def test_slang_adaptive_input_extracts_canonical_intent(self):
         report = analyze_spec(
