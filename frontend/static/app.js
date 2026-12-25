@@ -29,65 +29,6 @@ const strictnessCopy = {
   ruthless: "Ruthless - pre-engineering handoff, flags everything, expect 8-12 issues on any real spec.",
 };
 
-const productSignalTerms = new Set([
-  "accept",
-  "account",
-  "admin",
-  "allow",
-  "approve",
-  "app",
-  "assign",
-  "boot",
-  "borked",
-  "broken",
-  "busted",
-  "cancel",
-  "connect",
-  "create",
-  "customer",
-  "delete",
-  "download",
-  "edit",
-  "email",
-  "enable",
-  "export",
-  "feature",
-  "file",
-  "fried",
-  "homie",
-  "homies",
-  "invite",
-  "kick",
-  "login",
-  "member",
-  "notify",
-  "nuke",
-  "order",
-  "owner",
-  "password",
-  "payment",
-  "permission",
-  "project",
-  "reset",
-  "role",
-  "search",
-  "send",
-  "share",
-  "signup",
-  "system",
-  "team",
-  "token",
-  "upload",
-  "user",
-  "view",
-  "workspace",
-]);
-
-const requirementLanguagePattern =
-  /\b(can|cannot|can't|must|should|shall|will|may|only|never|required|requires|allow|allows|enable|enables|let|lets|prevent|prevents)\b/i;
-const productActionPattern =
-  /\b(accept|approve|assign|boot|cancel|connect|create|delete|download|edit|export|filter|invite|kick|login|notify|nuke|pay|purchase|remove|request|reset|search|send|share|sign[ -]?up|submit|transfer|update|upload|view)\b/i;
-
 const fastTrackSeverities = new Set(["critical", "high"]);
 const baselineIssueTypes = new Set([
   "permission_gap",
@@ -111,22 +52,6 @@ const overlayKeywords = {
   public_sharing: ["public", "share", "sharing", "link", "viewer", "guest", "unauthenticated"],
   high_availability: ["timeout", "retry", "fallback", "offline", "unavailable", "failure", "dependency", "availability"],
 };
-const slangTokenAliases = {
-  boot: "remove",
-  booted: "remove",
-  borked: "failed",
-  broken: "failed",
-  busted: "failed",
-  fried: "failed",
-  homie: "member",
-  homies: "member",
-  kick: "remove",
-  kicked: "remove",
-  nuke: "delete",
-  nuked: "delete",
-  toast: "failed",
-};
-
 const els = {
   titleInput: document.querySelector("#titleInput"),
   specInput: document.querySelector("#specInput"),
@@ -649,11 +574,6 @@ async function analyze({ recordHistory = true, focusResult = true } = {}) {
     toast("IMPROPER INPUT");
     return;
   }
-  if (isImproperInput(title, specText)) {
-    renderInputRejected();
-    toast("IMPROPER INPUT");
-    return;
-  }
   if (!state.preserveSourceForNextRun) {
     state.sourceSpecText = specText;
   }
@@ -703,46 +623,6 @@ async function analyze({ recordHistory = true, focusResult = true } = {}) {
       setAnalyzing(false);
     }
   }
-}
-
-function isImproperInput(title, specText) {
-  const tokens = rawTokens(specText);
-  const combined = `${title} ${specText}`;
-  if (tokens.length < 6) return true;
-  if (weirdTokenRatio(tokens) >= 0.34) return true;
-  if (productSignalCount(rawTokens(combined)) > 0) return false;
-  return !(requirementLanguagePattern.test(combined) && productActionPattern.test(combined));
-}
-
-function rawTokens(text) {
-  return String(text || "").toLowerCase().match(/[a-z][a-z0-9_-]{1,}/g) || [];
-}
-
-function productSignalCount(tokens) {
-  return new Set(tokens.map(normalizeToken).filter((token) => productSignalTerms.has(token))).size;
-}
-
-function normalizeToken(token) {
-  if (slangTokenAliases[token]) return slangTokenAliases[token];
-  if (token.endsWith("ies") && token.length > 5) return `${token.slice(0, -3)}y`;
-  if (token.endsWith("ing") && token.length > 5) return token.slice(0, -3);
-  if (token.endsWith("ed") && token.length > 4) return token.slice(0, -2);
-  if (token.endsWith("s") && token.length > 3) return token.slice(0, -1);
-  return token;
-}
-
-function weirdTokenRatio(tokens) {
-  const candidates = tokens.filter((token) => token.length >= 4);
-  if (!candidates.length) return 0;
-  return candidates.filter(looksLikeNoise).length / candidates.length;
-}
-
-function looksLikeNoise(token) {
-  return (
-    (token.length >= 6 && !/[aeiouy]/.test(token)) ||
-    /[bcdfghjklmnpqrstvwxyz]{4,}/.test(token) ||
-    /(.)\1\1/.test(token)
-  );
 }
 
 function addHistory(report, specText) {
