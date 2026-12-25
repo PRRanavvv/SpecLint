@@ -1,0 +1,386 @@
+[
+ {
+  "id": "u3-blood",
+  "domain": "health",
+  "quality": "good",
+  "title": "Blood donation slots",
+  "spec": [
+   "Donors can reserve one donation slot in the next 60 days. A slot is 45 minutes long. Donors who gave blood less than 56 days ago cannot reserve a slot and see the first date they can. A donor can cancel or move the reservation until the day before. If the slot was taken in the meantime, the donor sees a message and the next three free slots. Clinic staff can close a slot; anyone who reserved it is told by SMS."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "donor",
+   "object": "donation slot"
+  }
+ },
+ {
+  "id": "u3-incident",
+  "domain": "devops",
+  "quality": "good",
+  "title": "Incident pages",
+  "spec": [
+   "## Opening an incident",
+   "* On-call engineers can open an incident with a title (max 120 characters) and a severity from 1 to 4.",
+   "* Opening a severity 1 incident pages the duty manager within 1 minute.",
+   "* If the page is not acknowledged within 5 minutes, the next manager on the rota is paged.",
+   "",
+   "## Closing",
+   "* Only the incident lead can close an incident.",
+   "* A closed incident can be reopened within 7 days.",
+   "* All status changes are recorded in the incident timeline."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "on-call engineer",
+   "object": "incident"
+  }
+ },
+ {
+  "id": "u3-refund-bad",
+  "domain": "ecommerce",
+  "quality": "bad",
+  "title": "Refund button",
+  "spec": [
+   "Support can refund orders. Refunds should be processed quickly. The customer gets an email."
+  ],
+  "expect": [
+   "failure",
+   "security",
+   "vague"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "support",
+   "object": "order"
+  }
+ },
+ {
+  "id": "u3-playlist",
+  "domain": "media",
+  "quality": "bad",
+  "title": "Shared playlists",
+  "spec": [
+   "Anyone can edit any playlist. Only the playlist owner can edit a playlist. Listeners can add songs to a playlist."
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [
+   "permission",
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "anyone",
+   "object": "playlist"
+  }
+ },
+ {
+  "id": "u3-session",
+  "domain": "security",
+  "quality": "bad",
+  "title": "Sessions",
+  "spec": [
+   "Sessions expire after 20 minutes of inactivity. The user stays signed in for 30 days. Sessions expire after 8 hours of inactivity."
+  ],
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "actor"
+  ]
+ },
+ {
+  "id": "u3-warranty",
+  "domain": "retail",
+  "quality": "good",
+  "title": "Warranty claims",
+  "spec": [
+   "As a customer, I want to file a warranty claim online so that I don't have to call.",
+   "",
+   "- The customer enters the serial number and a description of 20 to 1,000 characters.",
+   "- Up to 5 photos can be attached, each 10 MB or smaller.",
+   "- If the serial number is unknown, the form shows \"We can't find this product\" and keeps what was typed.",
+   "- A claim is open, approved, declined or closed.",
+   "- The customer gets an email each time the status changes.",
+   "- A second claim for the same serial number is refused while the first one is open."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "customer",
+   "object": "warranty claim"
+  }
+ },
+ {
+  "id": "u3-notes",
+  "domain": "productivity",
+  "quality": "mixed",
+  "title": "Offline notes",
+  "spec": [
+   "Field workers can write notes while offline. Notes sync when the phone is back online. If two people changed the same note, both versions are kept."
+  ],
+  "expect": [
+   "data_constraints"
+  ],
+  "optional": [
+   "failure"
+  ],
+  "reading": {
+   "actor": "field worker",
+   "object": "note"
+  }
+ },
+ {
+  "id": "u3-org-delete",
+  "domain": "saas",
+  "quality": "bad",
+  "title": "Delete organisation",
+  "spec": [
+   "Any admin can delete the organisation. All data is removed. This should be hard to do by accident."
+  ],
+  "expect": [
+   "failure",
+   "security"
+  ],
+  "optional": [
+   "permission",
+   "vague",
+   "destructive",
+   "member_removal"
+  ],
+  "reading": {
+   "actor": "admin",
+   "object": "organisation"
+  }
+ },
+ {
+  "id": "u3-quote",
+  "domain": "manufacturing",
+  "quality": "good",
+  "title": "Quote requests",
+  "spec": [
+   "1. Buyers can request a quote for 1 to 10,000 parts by uploading a STEP file of 50 MB or less.",
+   "2. Files in any other format are refused with the message \"Upload a STEP file\".",
+   "3. The estimator must reply within 2 working days; after that the request is flagged to the sales manager.",
+   "4. A quote is valid for 30 days and then expires.",
+   "5. Buyers can withdraw a request until the quote is sent.",
+   "6. If the upload is interrupted, the buyer can resume it."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "buyer",
+   "object": "quote"
+  }
+ },
+ {
+  "id": "u3-kids",
+  "domain": "family",
+  "quality": "bad",
+  "title": "Screen time",
+  "spec": [
+   "Parents can set a daily limit for their child. Children cannot change the limit. When the limit is reached, the tablet locks. Parents can easily give extra time."
+  ],
+  "expect": [
+   "vague"
+  ],
+  "optional": [
+   "failure",
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "parent",
+   "object": "daily limit"
+  }
+ },
+ {
+  "id": "u3-kitchen",
+  "domain": "food",
+  "quality": "bad",
+  "title": "Kitchen tickets",
+  "spec": [
+   "Waiters can send an order to the kitchen. The cook marks it as ready. The waiter can cancel the order. Orders cannot be cancelled."
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "waiter",
+   "object": "order"
+  }
+ },
+ {
+  "id": "u3-kitchen-b",
+  "domain": "food",
+  "quality": "bad",
+  "title": "Kitchen tickets",
+  "spec": [
+   "- Waiters can send an order to the kitchen",
+   "- The cook marks it as ready",
+   "- The waiter can cancel the order",
+   "- Orders cannot be cancelled"
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [],
+  "reading": {
+   "actor": "waiter",
+   "object": "order"
+  },
+  "same_as": "u3-kitchen"
+ },
+ {
+  "id": "u3-telemetry",
+  "domain": "energy",
+  "quality": "good",
+  "title": "Meter readings",
+  "spec": [
+   "The meter shall send a reading every 15 minutes. If the network is unavailable, the meter shall store up to 7 days of readings and send them when the connection returns. The platform shall reject a reading with a timestamp in the future. The platform shall accept each reading only once. Operators can view readings for the last 24 months."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "operator",
+   "object": "reading"
+  }
+ },
+ {
+  "id": "u3-intern",
+  "domain": "hr",
+  "quality": "bad",
+  "title": "Onboarding",
+  "spec": [
+   "New hires get a checklist. HR can add tasks to the checklist. The checklist should feel welcoming and not overwhelming."
+  ],
+  "expect": [
+   "failure",
+   "data_constraints"
+  ],
+  "optional": [
+   "vague"
+  ],
+  "reading": {
+   "actor": "HR",
+   "object": "task"
+  }
+ },
+ {
+  "id": "u3-translate",
+  "domain": "localisation",
+  "quality": "bad",
+  "title": "Translations",
+  "spec": [
+   "Translators can edit strings in their language. A string can be up to 500 characters. Strings can be at most 300 characters. Reviewers approve strings."
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission"
+  ],
+  "reading": {
+   "actor": "translator",
+   "object": "string"
+  }
+ },
+ {
+  "id": "u3-login",
+  "domain": "security",
+  "quality": "good",
+  "title": "Login lockout",
+  "spec": [
+   "After 5 failed logins within 10 minutes, the account is locked for 15 minutes. The login page shows the same message for a wrong password and an unknown email address. An admin can unlock an account. Locks and unlocks are written to the security log with the IP address. The user gets an email when their account is locked."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "admin",
+   "object": "account"
+  }
+ },
+ {
+  "id": "u3-library-table",
+  "domain": "education",
+  "quality": "mixed",
+  "title": "Roles",
+  "spec": [
+   "| Role | Can | Cannot |",
+   "|---|---|---|",
+   "| Student | borrow books | extend overdue loans |",
+   "| Teacher | reserve a reading room | delete reservations |"
+  ],
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "lifecycle",
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "student",
+   "object": "book"
+  }
+ },
+ {
+  "id": "u3-map",
+  "domain": "travel",
+  "quality": "mixed",
+  "title": "Trail map",
+  "spec": [
+   "Hikers can view trails on a map and filter them by length and difficulty. The map loads in under 2 seconds on a 4G connection. Without a connection, the last viewed map is shown."
+  ],
+  "expect": [],
+  "optional": [],
+  "reading": {
+   "actor": "hiker",
+   "object": "trail"
+  }
+ },
+ {
+  "id": "u3-auction",
+  "domain": "marketplace",
+  "quality": "bad",
+  "title": "Auctions",
+  "spec": [
+   "Bidders can place a bid on an item. A bid cannot be withdrawn. Bidders can withdraw a bid within 1 hour. The highest bid wins."
+  ],
+  "expect": [
+   "contradiction",
+   "failure"
+  ],
+  "optional": [
+   "data_constraints",
+   "lifecycle"
+  ],
+  "reading": {
+   "actor": "bidder",
+   "object": "bid"
+  }
+ },
+ {
+  "id": "u3-print",
+  "domain": "office",
+  "quality": "good",
+  "title": "Print queue",
+  "spec": [
+   "Employees can send a PDF of up to 100 pages to a printer. The job waits in the queue until the employee taps their badge, and is deleted after 24 hours if nobody collects it. If the printer runs out of paper, the job stays in the queue and the employee sees \"Out of paper\". Employees can delete their own jobs. IT staff can delete any job."
+  ],
+  "expect": [],
+  "optional": [
+   "security"
+  ],
+  "reading": {
+   "actor": "employee",
+   "object": "PDF"
+  }
+ }
+]
