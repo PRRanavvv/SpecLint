@@ -190,7 +190,7 @@ def test_a_spec_with_only_low_issues_still_compiles():
 def test_acceptance_tests_use_the_spec_terms_and_limits():
     report = analyze_spec("Tickets", "Visitors can buy up to 8 tickets per event. Only organisers can cancel an event. If the card is declined, the visitor sees the reason.")
     happy, limit = linked_tests(report, "Visitors can buy")[:2]
-    assert (happy.when, happy.then) == ("the visitor tries to buy 8 tickets per event", "the tickets are bought")
+    assert (happy.when, happy.then) == ("the visitor buys 8 tickets per event", "the tickets are bought")
     assert "9 tickets" in limit.when
     denied = linked_tests(report, "Only organisers")[-1]
     assert "not an organiser" in denied.given and "cancel an event" in denied.when
@@ -290,7 +290,7 @@ def test_people_are_learned_from_the_spec_not_only_from_a_list():
     assert report.reading.certain and report.intent.actors == ["barista"]
     assert "Data constraints are missing" in titles(report)
     archived = linked_tests(report, "archived by baristas")[0]
-    assert archived.when.startswith("the barista tries to archive")
+    assert archived.when.startswith("the barista archives")
     assert "the barista" in linked_tests(report, "must pick a size")[0].when
 
 
