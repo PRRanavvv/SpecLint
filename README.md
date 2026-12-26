@@ -1,6 +1,6 @@
 # SpecLint
 
-SpecLint reads a product spec and points out what it leaves out: who may do something, what happens when it fails, rules that contradict each other, and words nobody can test. Each issue quotes the sentence that caused it.
+SpecLint reads a product spec and catches common gaps: nobody is named as allowed to do something, nothing says what happens when it fails, or a word can't be tested. Each issue quotes the sentence that caused it. It doesn't know your product, so it can't tell you everything that is missing.
 
 It works by rules, not by a language model. The same spec always gives the same report.
 
@@ -69,31 +69,25 @@ This is a public demo without accounts. Don't paste confidential specs.
 
 ## How well it works
 
-An issue counts as found only when it is scored. Anything scored that the labels don't allow counts as a false alarm.
+**Holdout.** Eleven specs of everyday products, six complete and five thin. The specs and the expected gaps were written before the run, without seeing any output, and SpecLint was run on them once.
 
-**Specs it had never seen.** Four batches were written and labelled before their first run. These are those first runs, before any rule was changed because of them.
+| Holdout | Result |
+|---|---|
+| Complete specs that passed with no scored issue | 6 of 6 |
+| Thin specs that were flagged | 5 of 5 |
+| Expected gaps found | 2 of 20 |
+| Contradictions found (part of the 20) | 0 of 2 |
+| Clearly wrong critical issues | 1 |
 
-| Batch | Specs | Issues found | False alarms | Good specs that passed | Actor and object read correctly |
-|---|---|---|---|---|---|
-| 1 | 24 | 27 of 32 | 1 | 8 of 9 | 20 of 23 |
-| 2 | 24 | 31 of 32 | 2 | 6 of 8 | 20 of 23 |
-| 3 | 20 | 20 of 21 | 2 | 5 of 7 | 17 of 19 |
-| 4 | 20 | 18 of 23 | 2 | 8 of 10 | 15 of 19 |
-| All | 88 | 96 of 108 | 7 | 27 of 34 | 72 of 84 |
+In this small set it told thin specs from complete ones, but it named only 2 of the 20 gaps a person expected. Every spec, expectation and reported issue is in [tests/holdout-results.md](tests/holdout-results.md).
 
-**Specs the rules were tuned on.** All 224 specs in [tests/corpus](tests/corpus), the four batches included. These numbers show that nothing broke. They say nothing about new specs.
+This was run before two fixes it led to: a reason at the end of a sentence ("so nobody messes it up") hid a contradiction, and "type in a promo code" was read without its object, which caused the wrong critical issue. The holdout has not been run again: once it has changed the rules, it is no longer a fair test of them.
 
-| Specs | Issues found | False alarms | Good specs that passed | Actor and object read correctly |
-|---|---|---|---|---|
-| 224 | 247 of 249 | 0 | 90 of 90 | 166 of 173 |
-
-The same author wrote the rules, the specs and the labels, so even the first runs are kinder than an independent test.
-
-<!-- HOLDOUT RESULT: goes here after the one run on tests/holdout.json. Report it as it is and don't tune to it. -->
-**Holdout.** Not run yet.
+**Why earlier results look much better.** On four earlier batches, the first runs found 96 of 108 expected issues. Those labels were written by the author of the rules, so they mostly ask for the gaps the rules look for. The holdout asks for what a person would want to know about each product, such as whether coupons can be combined. Take the holdout as the better guide. The batch results are in [tests/corpus](tests/corpus/README.md#results).
 
 ## Known limitations
 
+- **It misses gaps that are specific to a product.** It looks for the same kinds of gaps in every spec. It won't ask whether coupons can be combined, what counts as low attendance, or what happens when a payment is due and the balance is too low.
 - **Contradictions are only partly detected.** SpecLint compares rules about the same action or the same thing. It misses conflicts that need counting or following events across sentences, such as:
   - "A team can have up to 8 players" and "Coaches can add a ninth".
   - "Drivers can edit the address" and "The address cannot be changed after dispatch. Drivers receive it at dispatch."

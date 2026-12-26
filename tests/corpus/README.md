@@ -19,7 +19,8 @@ whether or not it is listed in `must_not`. An expected rule that only shows up u
 "worth checking" counts as a miss, and is also listed separately.
 
 The labels and the rules were written by the same author, so these numbers show regressions,
-not independent accuracy. Use a holdout set in the same format for that.
+not independent accuracy. For that, see the one run on specs written separately, in
+[holdout-results.md](../holdout-results.md).
 
 ## Rules
 
@@ -63,6 +64,26 @@ the analyzer from before this work (commit 57f3ea7) on the same specs.
 `results/phase-1.json` covers the first 68 specs after the rule fixes. `results/phase-2.json` covers all
 136 after the batches were folded in. `results/phase-4.json` covers 213 with the reviewer's
 cases and the fourth batch. `results/final-rules.json` covers all 224, after the last change to the rules.
+
+## Results
+
+An issue counts as found only when it is scored. Anything scored that the labels don't allow counts as a false alarm.
+
+First runs, before any rule was changed because of the batch:
+
+| Batch | Specs | Issues found | False alarms | Good specs that passed | Actor and object read correctly |
+|---|---|---|---|---|---|
+| 1 | 24 | 27 of 32 | 1 | 8 of 9 | 20 of 23 |
+| 2 | 24 | 31 of 32 | 2 | 6 of 8 | 20 of 23 |
+| 3 | 20 | 20 of 21 | 2 | 5 of 7 | 17 of 19 |
+| 4 | 20 | 18 of 23 | 2 | 8 of 10 | 15 of 19 |
+| All | 88 | 96 of 108 | 7 | 27 of 34 | 72 of 84 |
+
+All specs here, the four batches included, after the rules were tuned on them. These numbers show that nothing broke, and say nothing about new specs:
+
+| Specs | Issues found | False alarms | Good specs that passed | Actor and object read correctly |
+|---|---|---|---|---|
+| 224 | 247 of 249 | 0 | 90 of 90 | 166 of 173 |
 
 `tests/test_rewrite.py` also runs every spec here through the rewrite: same score and issues, every
 original word kept, nothing added but open questions, and no change when a rewrite is rewritten.
