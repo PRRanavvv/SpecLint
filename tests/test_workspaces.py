@@ -15,9 +15,13 @@ from fastapi.testclient import TestClient
 import pytest
 
 from backend.app import main, storage, models
-from backend.app.main import EXAMPLES, app
+from backend.app.main import app
+from backend.app.models import ExampleSpec
 
-EXAMPLE = EXAMPLES[0]
+EXAMPLE = ExampleSpec(
+    title="Transfer workspace ownership",
+    spec_text="Workspace admins can transfer ownership to another member. The current owner should confirm the transfer and the new owner gets notified. The transfer should be simple and safe.",
+)
 HEADER = "X-SpecLint-Workspace"
 OLD_SCHEMA = Path(__file__).parent / "fixtures" / "schema-before-workspaces.sql"
 EXPIRES = (date.today() + timedelta(days=30)).isoformat()

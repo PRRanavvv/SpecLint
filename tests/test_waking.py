@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from backend.app.analyzer import analyze_spec
 from backend.app.examples import EXAMPLES
 from scripts.build_sample import SAMPLE_PATH, build
 from tests.test_frontend import REPORT, SPEC, pytestmark, run, shared  # noqa: F401
@@ -33,6 +34,16 @@ def test_the_page_starts_with_the_spec_the_sample_is_about():
     text = re.search(r'<textarea id="specInput"[^>]*>(.*?)</textarea>', PAGE, re.S).group(1)
     assert (title, text) == (EXAMPLES[0].title, EXAMPLES[0].spec_text)
     assert PAGE.index("/static/sample.js") < PAGE.index("/static/app.js")
+
+
+def test_the_landing_page_and_the_tool_start_from_the_same_feature():
+    landing = (Path(__file__).parents[1] / "frontend" / "static" / "landing.html").read_text(encoding="utf-8")
+    assert EXAMPLES[0].spec_text in words(re.search(r'id="spec"[^>]*>(.*?)</p>', landing, re.S).group(1))
+
+
+def test_only_the_last_example_has_no_gaps():
+    found = [len(analyze_spec(example.title, example.spec_text).issues) for example in EXAMPLES]
+    assert all(found[:-1]) and found[-1] == 0
 
 
 def test_the_sample_is_there_before_any_answer_and_is_labelled():
