@@ -101,4 +101,4 @@ This was run before two fixes it led to: a reason at the end of a sentence ("so 
 
 ## License
 
-[MIT](LICENSE), copyright 2026 Pranav Rana. The IBM Plex Sans font has its own [license](frontend/static/fonts/LICENSE.txt).
+[MIT](LICENSE), copyright 2026 Pranav Rana. The fonts have their own licenses: [Geologica](frontend/static/fonts/Geologica-LICENSE.txt) and [IBM Plex Sans](frontend/static/fonts/LICENSE.txt).

@@ -4,8 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>SpecLint: see what a feature idea leaves undecided</title>
-    <meta name="description" content="Write a feature idea in a few sentences and see what you still have to decide, so you can keep it, shrink it or drop it. Free, no account needed." />
+    <title>SpecLint: know what a feature involves before you build it</title>
+    <meta name="description" content="Describe a feature idea in a few sentences and see what you haven't decided yet, so you can keep it, shrink it or drop it. Free, no account needed." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="/" />
+    <meta property="og:title" content="SpecLint: know what a feature involves before you build it" />
+    <meta property="og:description" content="Describe a feature idea in a few sentences and see what you haven't decided yet, so you can keep it, shrink it or drop it. Free, no account needed." />
+    <meta property="og:image" content="/static/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Know what a feature involves before you build it. Beside the words, a matte block comes apart into seven pieces." />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       (() => {
         // Share links made before this page existed point here. They open in the tool.
@@ -15,86 +24,183 @@
         openShared();
         addEventListener("hashchange", openShared);
 
-        let theme = null;
+        const page = document.documentElement;
+        page.dataset.js = "";
         try {
-          theme = localStorage.getItem("speclint-stone-theme");
+          // The theme chosen in the tool. Without one, the page follows the system.
+          const theme = localStorage.getItem("speclint-stone-theme");
+          if (theme === "dark" || theme === "light") page.dataset.theme = theme;
         } catch {
-          // Storage is blocked, so follow the system.
+          // Storage is blocked.
         }
-        if (theme !== "dark" && theme !== "light") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.dataset.theme = theme;
       })();
     </script>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/static/fonts/Gabarito-Latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/static/fonts/Geologica-Latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/static/landing.css" />
+    <script src="/static/landing.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the page</a>
-    <div class="page">
-      <header class="top">
-        <a class="name" href="/">SpecLint</a>
-        <div class="top-links">
+    <header class="top">
+      <div class="wrap">
+        <a class="mark" href="#top"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 4.5A2.5 2.5 0 0 1 4.5 2H11v7H2zM12.3 2h3.2A2.5 2.5 0 0 1 18 4.5V13h-5.7zM2 10.3h9V18H4.5A2.5 2.5 0 0 1 2 15.5zM12.3 14.3H18v1.2a2.5 2.5 0 0 1-2.5 2.5h-3.2z" /></svg>SpecLint</a>
+        <nav aria-label="Main">
+          <a href="#how">How it works</a>
+          <a href="#graph">Why it matters</a>
+          <a href="#limits">What it misses</a>
+          <a class="keep" href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
+        </nav>
+        <a class="btn" href="#idea" data-go>Check a feature</a>
+      </div>
+    </header>
+
+    <!-- SpecLint's own results on this page are written by scripts/build_landing.py, from the real analyzer. -->
+    <main id="main">
+      <section class="wrap story" id="top">
+        <div class="stage">
+          <div class="pin">
+            <div class="still" aria-hidden="true"></div>
+            <canvas id="block" role="img" aria-label="A matte block in brown and grey tones. It comes apart into seven pieces, one for each open question."></canvas>
+            <p class="hint" id="hint" aria-hidden="true">Drag to turn it</p>
+          </div>
+        </div>
+
+        <div class="text hero">
+          <h1>Know what a feature involves before you build it</h1>
+          <p>Describe your idea in a few sentences. SpecLint finds what you haven't decided yet, so you can keep it, shrink it or drop it.</p>
+          <!-- The box has no name, so its text can never end up in an address. -->
+          <form class="box" id="ideaForm" action="/app">
+            <textarea id="idea" maxlength="12000" aria-label="Your feature idea" aria-describedby="ideaMessage" placeholder="Students can post lost items with a photo. The finder can message the owner."></textarea>
+            <div>
+              <span class="small" id="ideaMessage" role="status"></span>
+              <button class="btn">Check it</button>
+            </div>
+          </form>
+          <p class="small soft">Free, no account needed, and your idea isn't saved on our server.</p>
+        </div>
+
+        <div class="text how" id="how">
+          <h2>It looks like one idea. It's <!-- count -->seven<!-- /count --> decisions.</h2>
+          <p class="idea" id="spec"><span>Students can create a group chat for their project.</span> <span class="on">Anyone in the group can add or remove people.</span> <span>Messages should load fast.</span></p>
+          <div class="seg" role="radiogroup" aria-label="What to do with the feature">
+            <label><input type="radio" name="choice" value="keep" checked /><span>Keep it all</span></label>
+            <label><input type="radio" name="choice" value="shrink" /><span>Shrink it</span></label>
+            <label><input type="radio" name="choice" value="drop" /><span>Drop it</span></label>
+          </div>
+          <div class="panes">
+            <!-- The title and the severity are SpecLint's. The line under them, in <em>, is this page's own. -->
+            <ul class="rows" id="rows" data-pane="keep">
+              <li><button type="button" data-rule="data_constraints" data-sentence="0" data-severity="medium" aria-pressed="false"><span>No one says what makes a group chat invalid</span><i>Medium</i><em>Can it be empty? Can two have the same name? How many people fit?</em></button></li>
+              <li><button type="button" data-rule="failure" data-sentence="0" data-severity="medium" aria-pressed="false"><span>No one says what happens if the group chat can't be created</span><i>Medium</i><em>Say what people see, and whether it is tried again.</em></button></li>
+              <li><button type="button" data-rule="permission" data-sentence="1" data-severity="high" aria-pressed="true"><span>No limit on who can remove people</span><i>High</i><em>Right now, anyone can remove anyone. Is that what you want?</em></button></li>
+              <li><button type="button" data-rule="protected_members" data-sentence="1" data-severity="high" aria-pressed="false"><span>No one says who can't be removed</span><i>High</i><em>What about the person who made it, or the last one left?</em></button></li>
+              <li><button type="button" data-rule="member_removal" data-sentence="1" data-severity="high" aria-pressed="false"><span>No one says what happens to a removed person's work</span><i>High</i><em>Are they told? Do their messages stay? Can they come back?</em></button></li>
+              <li><button type="button" data-rule="security" data-sentence="1" data-severity="medium" aria-pressed="false"><span>Nothing is logged or limited when people are removed</span><i>Medium</i><em>If someone misuses it, how would you find out?</em></button></li>
+              <li><button type="button" data-rule="vague" data-sentence="2" data-severity="medium" aria-pressed="false"><span>'fast' can't be tested</span><i>Medium</i><em>Give a limit someone can check, such as two seconds.</em></button></li>
+            </ul>
+            <div class="others" aria-live="polite">
+              <div data-pane="shrink">
+                <h3>Shrink it</h3>
+                <p id="shrunk">Students on a project can post messages of up to 500 characters in its group chat. New messages appear within 2 seconds. If a message can't be sent, it stays in the box and the student sees "Not sent, try again".</p>
+                <p class="soft">SpecLint finds no gaps here. That doesn't make it perfect, but it's something you can start today.</p>
+              </div>
+              <div data-pane="drop">
+                <h3>Drop it</h3>
+                <p>Nothing to decide, nothing to build.</p>
+                <p class="soft">SpecLint never makes this call for you. It shows what's involved, and you choose.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="graph dark" id="graph">
+        <div class="wrap">
+          <div>
+            <h2>The same feature, rushed and thought through</h2>
+            <p class="in">One group chat, written two ways. After each sentence, we counted what SpecLint still found open.</p>
+          </div>
+          <figure class="plot">
+            <svg id="chart" role="img" aria-label="Line graph of open questions after each sentence. The rushed version goes 2, 6, 7, 7, 7, 8. The version that was thought through goes 1, 1, 0, 1, 0, 0."></svg>
+            <div class="steps" id="steps" role="group" aria-label="Sentence"></div>
+            <details class="data">
+              <summary>See the numbers</summary>
+              <table id="numbers"><tr><th scope="col">After sentence</th><th scope="col">Rushed</th><th scope="col">Thought through</th></tr><tr><th scope="row">1</th><td>2</td><td>1</td></tr><tr><th scope="row">2</th><td>6</td><td>1</td></tr><tr><th scope="row">3</th><td>7</td><td>0</td></tr><tr><th scope="row">4</th><td>7</td><td>1</td></tr><tr><th scope="row">5</th><td>7</td><td>0</td></tr><tr><th scope="row">6</th><td>8</td><td>0</td></tr></table>
+            </details>
+          </figure>
+          <div class="pair" id="pair" aria-live="polite">
+            <div>
+              <p data-open="2"><b>Rushed: 2 open questions</b><span>Students can create a group chat for their project.</span></p>
+              <p data-open="1"><b>Thought through: 1 open question</b><span>Students on a project can post messages of up to 500 characters in its group chat.</span></p>
+            </div>
+            <div>
+              <p data-open="6"><b>Rushed: 6 open questions</b><span>Anyone in the group can add or remove people.</span></p>
+              <p data-open="1"><b>Thought through: 1 open question</b><span>New messages appear within 2 seconds.</span></p>
+            </div>
+            <div>
+              <p data-open="7"><b>Rushed: 7 open questions</b><span>Messages should load fast.</span></p>
+              <p data-open="0"><b>Thought through: nothing left open</b><span>If a message can't be sent, it stays in the box and the student sees "Not sent, try again".</span></p>
+            </div>
+            <div>
+              <p data-open="7"><b>Rushed: 7 open questions</b><span>Students can share files in the chat.</span></p>
+              <p data-open="1"><b>Thought through: 1 open question</b><span>Only the student who wrote a message can delete it, within 10 minutes of posting.</span></p>
+            </div>
+            <div>
+              <p data-open="7"><b>Rushed: 7 open questions</b><span>Anyone can delete a message.</span></p>
+              <p data-open="0"><b>Thought through: nothing left open</b><span>A deleted message shows as "Message deleted", and each deletion is logged.</span></p>
+            </div>
+            <div data-on>
+              <p data-open="8"><b>Rushed: 8 open questions</b><span>Old messages are removed after some time.</span></p>
+              <p data-open="0"><b>Thought through: nothing left open</b><span>Messages are removed 30 days after the project ends.</span></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="proof">
+        <div class="wrap">
+          <div id="studies">
+            <h2>Not every idea is worth keeping</h2>
+            <p class="d" data-study="0">When Microsoft tested its own ideas, only about a third improved what they were meant to improve.</p>
+            <p class="d" data-study="1">In one study of hackathon projects, only 35 in 100 got any new code after the event.</p>
+            <canvas id="pile" role="img"></canvas>
+            <div class="lab" id="lab"></div>
+            <div class="seg" role="radiogroup" aria-label="Which study to show">
+              <label><input type="radio" name="study" value="0" checked /><span>Microsoft's ideas</span></label>
+              <label><input type="radio" name="study" value="1" /><span>Hackathon projects</span></label>
+            </div>
+            <p class="src" data-study="0"><a href="https://ai.stanford.edu/~ronnyk/ExPThinkWeek2009Public.pdf">Kohavi and others, 2009</a>. "About a third" each. Large products, not student projects.</p>
+            <p class="src" data-study="1"><a href="https://par.nsf.gov/servlets/purl/10284449">Nolte and others, 2020</a>. It counts code only, and doesn't say why projects stopped.</p>
+          </div>
+          <div id="limits">
+            <h2>It won't catch everything, so here's the test</h2>
+            <p class="d">Eleven new specs, with the expected gaps written down first, checked once. SpecLint tells a thin idea from a finished one. It doesn't know your product the way you do.</p>
+            <ul class="res">
+              <li><b>Complete specs that passed</b><span>6 of 6</span><div class="cells" aria-hidden="true"><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i></div></li>
+              <li><b>Thin specs that were flagged</b><span>5 of 5</span><div class="cells" aria-hidden="true"><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i></div></li>
+              <li><b>Gaps a person expected, found by SpecLint</b><span>2 of 20</span><div class="cells" aria-hidden="true"><i class="y"></i><i class="y"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></li>
+            </ul>
+            <p class="src"><a href="https://github.com/PRRanavvv/SpecLint/blob/main/tests/holdout-results.md">See every spec and result</a></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="end dark">
+      <canvas id="strata" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <div class="last">
+          <h2>What are you thinking of adding?</h2>
+          <a class="btn" href="#idea" data-go>Check a feature</a>
+        </div>
+        <div class="foot">
+          <span>SpecLint is made by Pranav Rana, a final-year student. It works by rules, not AI.</span>
           <a href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
-          <button id="themeToggle" class="theme" type="button" aria-label="Switch between light and dark" hidden>
-            <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
-              <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5" />
-              <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" />
-            </svg>
-          </button>
+          <a href="#limits">Known limits</a>
+          <a href="https://github.com/PRRanavvv/SpecLint/blob/main/LICENSE">MIT license</a>
         </div>
-      </header>
-
-      <main id="main" tabindex="-1">
-        <section class="hero">
-          <h1>Let’s just add a group chat.</h1>
-          <p class="lead">Write your feature idea in a few sentences. SpecLint shows what you still have to decide, so you can keep it, shrink it or drop it.</p>
-          <div class="actions">
-            <a class="button" href="/app">Check a feature</a>
-            <a class="quiet" href="#example">See what it finds</a>
-          </div>
-          <p class="note">Free. No account needed.</p>
-        </section>
-
-        <section id="example" class="sheet" aria-labelledby="exampleTitle">
-          <div class="row row-heads">
-            <h2 id="exampleTitle">The idea, written down</h2>
-            <p>Still to decide</p>
-          </div>
-        <!-- example -->
-        <div class="row">
-          <p class="feature" style="--asks: 2">Students can <mark>create a group chat</mark> for their project.</p>
-          <ul class="asks">
-            <li>What happens if the group chat can’t be created?</li>
-            <li>What makes a group chat invalid, a duplicate or too large?</li>
-          </ul>
-        </div>
-        <div class="row">
-          <p class="feature" style="--asks: 4"><mark>Anyone in the group</mark> can add or <mark>remove people</mark>.</p>
-          <ul class="asks">
-            <li>Who can remove people, and who can’t?</li>
-            <li>Who cannot be removed?</li>
-            <li>What happens to the removed person and to what they created?</li>
-            <li>How would you find out who removed people, or stop someone misusing it?</li>
-          </ul>
-        </div>
-        <div class="row">
-          <p class="feature" style="--asks: 1">Messages should load <mark>fast</mark>.</p>
-          <ul class="asks">
-            <li>What does ‘fast’ mean here?</li>
-          </ul>
-        </div>
-        <!-- /example -->
-        </section>
-
-        <section class="result">
-          <h2><!-- count -->Three sentences, seven things to decide.<!-- /count --></h2>
-          <p>That isn’t a verdict on the idea. It’s what the three sentences leave open, so you can see how much there is to settle before anyone starts building.</p>
-          <p class="note">This is a real check of these three sentences. The questions are SpecLint’s own words. <span class="on-lines">Each empty line is an answer that still has to be written.</span></p>
-        </section>
-      </main>
-    </div>
-    <script src="/static/landing.js" defer></script>
+      </div>
+    </footer>
   </body>
 </html>

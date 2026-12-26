@@ -1,202 +1,391 @@
 @font-face {
-  font-family: "Gabarito";
-  font-weight: 400 900;
+  font-family: Geologica;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("/static/fonts/Gabarito-Latin.woff2") format("woff2");
+  src: url("/static/fonts/Geologica-Latin.woff2") format("woff2");
 }
 
+/* Takes the same room as Geologica, so nothing moves when it arrives. */
 @font-face {
-  font-family: "Atkinson Hyperlegible Next";
-  font-weight: 200 800;
-  font-display: swap;
-  src: url("/static/fonts/AtkinsonHyperlegibleNext-Latin.woff2") format("woff2");
-}
-
-/* Arial, resized to take the same space, so nothing moves when the real fonts arrive. */
-@font-face {
-  font-family: "Gabarito fallback";
-  font-weight: 400 900;
-  src: local("Arial Bold"), local("Roboto Bold"), local("Arial");
-  size-adjust: 93.9%;
-  ascent-override: 100.1%;
-  descent-override: 27.7%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Atkinson fallback";
-  src: local("Arial"), local("Roboto");
-  size-adjust: 99.2%;
-  ascent-override: 98.8%;
-  descent-override: 32.3%;
-  line-gap-override: 0%;
+  font-family: "Geologica Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 104%;
 }
 
 :root {
   color-scheme: light;
-  --page: #f6f9ff;
-  --surface: #ffffff;
-  --ink: #1b2559;
-  --muted: #55608a;
-  --action: #2f4bd8;
-  --action-hover: #2238ad;
-  --on-action: #ffffff;
-  --rule: #c5d3f2;
-  --marker: #ffe27a;
-  --on-marker: #1b2559;
-  --margin-line: #d9364a;
-  --heading: "Gabarito", "Gabarito fallback", sans-serif;
-  --text: "Atkinson Hyperlegible Next", "Atkinson fallback", sans-serif;
+  --bg: #d3cdc5;
+  --raise: #dcd7d0;
+  --ink: #2a2420;
+  --soft: #574e46;
+  --line: #b5ada3;
+  --deep: #352d27;
+  --on: #ebe6df;
+  --on-soft: #b8aea3;
+  --deep-line: #544a42;
+  --tone: #5b4635;
+  --crit: #7d2f22;
+  --btn: #352d27;
+  --btn-ink: #ebe6df;
+  --bad: #7a4a30;
+  --good: #67706b;
+  --shade: 0.36;
+  --stone-1: #6f4c37;
+  --stone-2: #a39a8f;
+  --stone-3: #ebe4d9;
+  --still: url("/static/block-light.webp");
+  --still-turned: url("/static/block-light-start.webp");
+}
 
-  /* The red line stands at --line from the left edge of the page. Everything lines up with it. */
-  --edge: 20px;
-  --line: 20px;
-  --gap: 20px;
-  --written: 28px;
-  --pitch: 44px;
+/* Twice: once for the system's choice, once for the one made in the tool. Keep them the same. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #24201d;
+    --raise: #2d2824;
+    --ink: #e9e3db;
+    --soft: #b3a99e;
+    --line: #453d37;
+    --deep: #181513;
+    --on: #e9e3db;
+    --on-soft: #a79c91;
+    --deep-line: #3a332d;
+    --tone: #c9a27e;
+    --crit: #e09a86;
+    --btn: #e4dcd1;
+    --btn-ink: #24201d;
+    --bad: #cf9470;
+    --good: #a3b0a9;
+    --shade: 0.6;
+    --stone-1: #8b5f45;
+    --stone-2: #857c73;
+    --stone-3: #d3c8ba;
+    --still: url("/static/block-dark.webp");
+    --still-turned: url("/static/block-dark-start.webp");
+  }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #141b3d;
-  --surface: #1c2550;
-  --ink: #eef2ff;
-  --muted: #aeb9e3;
-  --action: #9db0ff;
-  --action-hover: #bccaff;
-  --on-action: #141b3d;
-  --rule: #38447c;
+  --bg: #24201d;
+  --raise: #2d2824;
+  --ink: #e9e3db;
+  --soft: #b3a99e;
+  --line: #453d37;
+  --deep: #181513;
+  --on: #e9e3db;
+  --on-soft: #a79c91;
+  --deep-line: #3a332d;
+  --tone: #c9a27e;
+  --crit: #e09a86;
+  --btn: #e4dcd1;
+  --btn-ink: #24201d;
+  --bad: #cf9470;
+  --good: #a3b0a9;
+  --shade: 0.6;
+  --stone-1: #8b5f45;
+  --stone-2: #857c73;
+  --stone-3: #d3c8ba;
+  --still: url("/static/block-dark.webp");
+  --still-turned: url("/static/block-dark-start.webp");
 }
 
-@media (min-width: 900px) {
-  :root {
-    --edge: 32px;
-    --line: 288px;
-    --gap: 36px;
-    --written: 32px;
-    --pitch: 48px;
-  }
+/* Base */
+
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 340 16px/1.6 Geologica, "Geologica Fallback", system-ui, sans-serif;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
 }
 
-@media (min-width: 1280px) {
-  :root {
-    --edge: 64px;
-    --line: 384px;
-    --gap: 44px;
-    --written: 40px;
-    --pitch: 56px;
-  }
-}
+/* A fine, still grain keeps every surface matte. It is black at 0 to 3%, so it needs no blending. */
+body::after { content: ""; position: fixed; inset: 0; z-index: 9; pointer-events: none; background: url("/static/grain.png") 0 0 / 200px; }
 
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 400 18px/28px var(--text); }
-h1, h2, p, ul { margin: 0; padding: 0; }
+h1, h2, h3, p, ul, figure { margin: 0; padding: 0; }
 ul { list-style: none; }
-h1, h2 { font-family: var(--heading); text-wrap: balance; }
-a { color: var(--action); text-underline-offset: 4px; }
-[hidden] { display: none !important; }
-:focus-visible { outline: 3px solid var(--action); outline-offset: 3px; border-radius: 2px; }
-main:focus { outline: none; }
-::selection { background: var(--action); color: var(--on-action); }
+h1, h2 { font-weight: 380; letter-spacing: -0.028em; text-wrap: balance; }
+h1 { font-size: clamp(34px, 3.7vw, 52px); line-height: 1.1; }
+h2 { font-size: clamp(26px, 2.5vw, 36px); line-height: 1.18; }
+h3 { font-size: 16px; font-weight: 500; }
+b, .btn, label { font-weight: 500; }
+i, em { font-style: normal; }
+a { color: inherit; text-decoration-color: var(--line); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+a:hover { text-decoration-color: currentColor; }
+button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+:focus-visible { outline: 2px solid var(--tone); outline-offset: 3px; }
 
-.skip { position: absolute; left: var(--edge); top: -80px; z-index: 1; padding: 12px 16px; background: var(--surface); }
-.skip:focus { top: 8px; }
+.wrap { max-width: 1240px; margin: auto; padding: 0 32px; }
+.soft { color: var(--soft); }
+.small { font-size: 14px; line-height: 1.55; }
+.skip { position: absolute; left: 32px; top: -80px; z-index: 10; padding: 10px 16px; border-radius: 10px; background: var(--btn); color: var(--btn-ink); }
+.skip:focus { top: 10px; }
 
-/* The page and its margin line */
-
-.page { position: relative; max-width: 1440px; min-height: 100vh; margin: 0 auto; padding-bottom: 160px; }
-.page::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--line); width: 2px; background: var(--margin-line); }
-
-.top { display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 0 var(--edge) 0 calc(var(--line) + var(--gap)); }
-.name { color: var(--ink); font: 700 24px/44px var(--heading); text-decoration: none; }
-.top-links { display: flex; align-items: center; gap: 12px; }
-.top-links a { padding: 8px; color: var(--ink); }
-.theme { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
-
-.hero, .result { padding: 0 var(--edge) 0 calc(var(--line) + var(--gap)); }
-
-/* Hero */
-
-.hero { padding-top: 28px; }
-/* On a phone the first line, "Let's just add", fills the width. */
-h1 { margin-left: -0.03em; font-weight: 800; font-size: clamp(40px, calc((100vw - 60px) / 5.75), 96px); line-height: 0.96; letter-spacing: -0.02em; }
-.lead { max-width: 34em; margin-top: 24px; font-size: 20px; line-height: 30px; }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 28px; }
-.button { display: inline-flex; align-items: center; min-height: 52px; padding: 0 20px; border-radius: 8px; background: var(--action); color: var(--on-action); font-weight: 700; text-decoration: none; transition: background-color 120ms; }
-.button:hover { background: var(--action-hover); }
-.quiet { padding: 10px 0; font-size: 17px; font-weight: 600; }
-.note { margin-top: 12px; color: var(--muted); font-size: 17px; line-height: 26px; }
-
-/* The feature, on ruled lines, with its questions in the margin */
-
-.sheet { margin-top: 48px; scroll-margin-top: 24px; }
-.row { padding: 0 var(--edge) 0 calc(var(--line) + var(--gap)); }
-.row + .row { margin-top: 40px; }
-.row-heads h2, .row-heads p { font: 700 17px/26px var(--text); }
-.row-heads p { display: none; }
-.row-heads + .row { margin-top: 10px; }
-/* The text stands on the lines: --base is just under its baseline. */
-.feature { --base: calc(var(--pitch) / 2 + 0.42em); font-size: var(--written); line-height: var(--pitch); background: repeating-linear-gradient(transparent 0 var(--base), var(--rule) var(--base) calc(var(--base) + 1px), transparent calc(var(--base) + 1px) var(--pitch)); }
-.asks { display: grid; align-content: start; gap: 14px; margin-top: 16px; }
-.asks li { font-weight: 500; line-height: 26px; text-wrap: pretty; }
-
-mark { background: linear-gradient(90deg, var(--marker) 48%, transparent 48%) 0 62% / 210% 78% no-repeat; color: var(--on-marker); }
-
-@media (min-width: 900px) {
-  h1 { font-size: clamp(88px, 8.9vw, 128px); }
-  .name { position: absolute; left: var(--edge); }
-  .top { justify-content: flex-end; }
-  .row { display: grid; grid-template-columns: calc(var(--line) - var(--edge) - 28px) minmax(0, 1fr); column-gap: calc(28px + var(--gap)); padding-left: var(--edge); }
-  .row > :first-child { grid-area: 1 / 2; }
-  .row > :last-child { grid-area: 1 / 1; }
-  .row-heads p { display: block; }
-  /* One empty line for every question: the answers still to be written. */
-  .feature { align-self: start; padding-bottom: calc(var(--pitch) * var(--asks)); }
-  .asks { margin-top: calc(var(--pitch) / 2 - 6px); }
-  .actions { column-gap: 28px; }
-  .button { padding: 0 24px; }
+.btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--btn-ink);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
 }
+.btn:hover { background: color-mix(in srgb, var(--btn) 84%, var(--tone)); }
+.btn:active { transform: translateY(1px); }
 
-/* What it adds up to */
+/* A row of choices, one of which is on */
+.seg { display: flex; gap: 4px; width: fit-content; max-width: 100%; margin: 22px 0 14px; padding: 4px; border-radius: 12px; background: var(--raise); }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: flex; align-items: center; min-height: 40px; padding: 0 17px; border-radius: 9px; color: var(--soft); font-size: 15px; transition: background 0.25s, color 0.25s; }
+.seg input:checked + span { background: var(--btn); color: var(--btn-ink); }
+.seg input:focus-visible + span { outline: 2px solid var(--tone); outline-offset: 2px; }
 
-.result { margin-top: 72px; }
-.result h2 { max-width: 14em; font-weight: 800; font-size: clamp(36px, 5vw, 64px); line-height: 1.04; letter-spacing: -0.015em; }
-.result p { max-width: 36em; margin-top: 20px; }
-.on-lines { display: none; }
+/* Header */
 
-@media (min-width: 900px) {
-  .result { display: grid; grid-template-columns: calc(var(--line) - var(--edge) - 28px) minmax(0, 1fr); column-gap: calc(28px + var(--gap)); padding-left: var(--edge); }
-  .result h2, .result p { grid-column: 2; }
-  .result .note { grid-area: 1 / 1 / 3; margin-top: 12px; }
-  .on-lines { display: block; margin-top: 12px; }
-}
+.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 95%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+.mark { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 520; letter-spacing: -0.01em; text-decoration: none; }
+.top nav { display: flex; gap: 26px; }
+.top nav a { color: var(--soft); font-size: 14.5px; text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
+.top .btn { min-height: 40px; padding: 0 16px; font-size: 14.5px; }
 
-/* The page's one scroll animation: a phrase is marked, and its questions settle in the margin.
-   The questions can be read all the time. Without support, or with reduced motion, everything is already in place. */
+/* The idea and the block */
 
+.story { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 24px; scroll-margin-top: 80px; }
+.text { grid-column: 1; }
+.stage { position: relative; grid-column: 2; grid-row: 1 / span 2; }
+.pin { position: sticky; top: 64px; height: calc(100svh - 64px); margin-right: max(-32px - max(0px, (100vw - 1240px) / 2), -400px); overflow: hidden; container-type: size; }
+.pin canvas, .still { -webkit-mask: linear-gradient(90deg, transparent, #000 5% 86%, transparent); mask: linear-gradient(90deg, transparent, #000 5% 86%, transparent); }
+.pin canvas { display: block; width: 100%; height: 100%; visibility: hidden; cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.pin canvas.hit { cursor: pointer; }
+.pin canvas.held { cursor: grabbing; }
+.hint { position: absolute; left: 0; right: 60px; bottom: 22px; visibility: hidden; color: var(--soft); font-size: 14px; text-align: center; pointer-events: none; }
+.pin[data-live] canvas, .pin[data-live] .hint { visibility: visible; }
+
+/* The closed block as a picture, until WebGL has drawn it and for browsers where it can't.
+   The canvas fits the block to the smaller of 92% of its width and its height; the picture is 1.6 of that wide. */
+.still { position: absolute; inset: 0; background: var(--still) center / calc(1.6 * min(92cqw, 100cqh)) auto no-repeat; }
+.pin[data-live] .still { visibility: hidden; }
+.pin[data-choice="shrink"] .still { transform: scale(0.46); transform-origin: 50% 72%; }
+.pin[data-choice="drop"] .still { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
+  /* Where the block starts its first turn, so the picture and the canvas are one movement. */
+  [data-js] .pin:not([data-flat]) .still { background-image: var(--still-turned); }
+}
 
-  @supports (animation-timeline: view()) and (background-clip: text) {
-    .row + .row + .row .feature { view-timeline: --sentence; }
-    .row + .row + .row mark {
-      background:
-        linear-gradient(90deg, var(--on-marker) 48%, var(--ink) 48%) 0 0 / 210% 100% no-repeat text,
-        linear-gradient(90deg, var(--marker) 48%, transparent 48%) 0 62% / 210% 78% no-repeat;
-      color: transparent;
-      animation: mark linear both;
-      animation-timeline: --sentence;
-      animation-range: cover 12% cover 26%;
-    }
-    .row + .row + .row mark + mark { animation-range: cover 19% cover 33%; }
-    .row + .row + .row .asks li { animation: settle linear both; animation-timeline: view(); animation-range: cover 8% cover 22%; }
-  }
+.hero { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 64px); padding: 16px 0 56px; }
+.hero > p { max-width: 43ch; margin-top: 20px; color: var(--soft); font-size: 17.5px; }
+.hero > .small { margin-top: 14px; font-size: 14px; }
+.box { margin-top: 30px; padding: 7px; border-radius: 16px; background: var(--raise); transition: box-shadow 0.2s; }
+.box:focus-within { box-shadow: 0 0 0 2px var(--tone); }
+.box textarea { display: block; width: 100%; height: 84px; padding: 13px 15px 4px; border: 0; background: none; font-size: 16.5px; line-height: 1.6; resize: none; outline: 0; }
+.box textarea::placeholder { color: var(--soft); opacity: 1; }
+.box div { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 4px 4px 15px; }
+#ideaMessage { color: var(--soft); }
 
-  @keyframes mark { from { background-position: 100% 0, 100% 62%; } }
-  @keyframes settle { from { color: var(--muted); transform: translateY(14px); } }
+.how { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 64px); padding: 24px 0 72px; scroll-margin-top: 64px; }
+.idea { margin-top: 16px; color: var(--soft); font-size: 16.5px; line-height: 1.7; text-wrap: pretty; }
+.idea span { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.3s, color 0.3s; }
+.idea .on { background: color-mix(in srgb, var(--tone) 20%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 20%, transparent); color: var(--ink); }
+
+.rows li:last-child button { border-bottom: 1px solid var(--line); }
+.rows button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; width: 100%; padding: 9px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--soft); font-size: 15.5px; line-height: 1.45; text-align: left; cursor: pointer; transition: color 0.2s; }
+.rows button:hover, .rows [aria-pressed="true"] { color: var(--ink); }
+.rows [aria-pressed="true"] { font-weight: 470; }
+.rows i { color: var(--soft); font-size: 13.5px; font-weight: 340; }
+.rows [data-severity="high"] i, .rows [data-severity="critical"] i { color: var(--crit); }
+.rows em { grid-column: 1 / -1; padding: 3px 0 2px; color: var(--soft); font-size: 14.5px; font-weight: 340; }
+.others > div { max-width: 46ch; padding-top: 6px; }
+.others p + p { margin-top: 12px; }
+
+[data-js] .panes, [data-js] .others { display: grid; }
+[data-js] .panes > *, [data-js] .others > * { grid-area: 1 / 1; }
+[data-js] .others { pointer-events: none; }
+[data-js] .others > :not([inert]) { pointer-events: auto; }
+[data-js] [data-pane] { transition: opacity 0.25s, visibility 0.25s; }
+[data-js] [data-pane][inert] { opacity: 0; visibility: hidden; }
+[data-js] .rows [aria-pressed="false"] em, [data-js] .others h3 { display: none; }
+
+/* The graph */
+
+.dark {
+  --ink: var(--on);
+  --soft: var(--on-soft);
+  --line: var(--deep-line);
+  --raise: var(--deep);
+  --btn: #e4dcd1;
+  --btn-ink: #24201d;
+  --bad: #d39a76;
+  --good: #a9b5ae;
+  --tone: #c9a27e;
+  background: var(--deep);
+  color: var(--on);
+}
+.graph { padding: 88px 0 84px; }
+.graph .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: center; }
+.graph .in { max-width: 42ch; margin-top: 16px; color: var(--soft); }
+.plot { grid-row: span 2; }
+.plot svg { display: block; width: 100%; height: 350px; overflow: visible; touch-action: pan-y; }
+.plot text { fill: var(--soft); font-size: 14px; font-weight: 400; }
+.plot .name { fill: var(--ink); font-size: 15px; font-weight: 460; }
+.plot line { stroke: var(--line); }
+.plot .at { stroke: var(--soft); }
+.plot polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.plot circle { stroke: var(--raise); stroke-width: 2; }
+.plot polyline.bad { stroke: var(--bad); }
+.plot polyline.good { stroke: var(--good); }
+.plot circle.bad, .plot polygon { fill: var(--bad); }
+.plot circle.good { fill: var(--good); }
+.plot polygon { opacity: 0.1; }
+.steps { display: flex; margin-top: 4px; }
+.steps button { display: grid; flex: none; place-items: center; height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 14.5px; cursor: pointer; }
+.steps span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; transition: background 0.2s, color 0.2s; }
+.steps button:hover span { color: var(--ink); }
+.steps button[aria-pressed="true"] span { background: var(--btn); color: var(--btn-ink); }
+.data summary { width: fit-content; padding: 10px 0; color: var(--soft); font-size: 14px; list-style: none; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; }
+.data summary::-webkit-details-marker { display: none; }
+.data table { border-collapse: collapse; font-size: 14px; }
+.data td, .data th { padding: 5px 20px 5px 0; border-top: 1px solid var(--line); font-weight: 340; text-align: left; }
+.pair { align-self: start; max-width: 44ch; margin-top: 30px; }
+.pair > div { display: grid; gap: 18px; }
+.pair > div + div { margin-top: 18px; }
+.pair p { min-height: 76px; font-size: 15.5px; line-height: 1.55; }
+.pair b { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; color: var(--soft); font-size: 14px; }
+.pair b::before { content: ""; width: 18px; height: 3px; border-radius: 2px; background: var(--bad); }
+.pair p + p b::before { background: var(--good); }
+[data-js] .pair > div { margin-top: 0; }
+[data-js] .pair > div:not([data-on]) { display: none; }
+
+/* Other people's results, and SpecLint's own */
+
+.proof { padding: 92px 0 88px; }
+.proof .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 88px; }
+.proof h2 { max-width: 23ch; min-height: 2.36em; }
+#studies h2 { max-width: 16ch; }
+.proof .d { max-width: 46ch; min-height: 78px; margin-top: 16px; color: var(--soft); }
+#pile { display: block; width: 100%; aspect-ratio: 16 / 6.6; margin-top: 10px; }
+.lab { display: flex; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; text-align: center; }
+.lab span { flex: 1; }
+.proof .seg { margin: 20px 0 0; }
+.proof .src { margin-top: 14px; color: var(--soft); font-size: 14px; }
+[data-study][hidden] { display: none; }
+#limits { scroll-margin-top: 110px; }
+.res { margin-top: 26px; }
+.res li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 24px; padding: 19px 0; border-top: 1px solid var(--line); }
+.res li:last-child { border-bottom: 1px solid var(--line); }
+.res b { font-weight: 430; }
+.cells { grid-column: 1 / -1; display: flex; gap: 4px; }
+.cells i { flex: 1; height: 13px; border-radius: 3px; background: color-mix(in srgb, var(--line) 62%, transparent); }
+.cells .y { background: var(--tone); }
+
+/* The end */
+
+.end { position: relative; isolation: isolate; padding: 84px 0 28px; overflow: hidden; }
+#strata { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.foot { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 76px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
+.foot span { margin-right: auto; }
+
+/* Without JavaScript everything is there to read, and nothing pretends to work. */
+:root:not([data-js]) :is(.box, .seg, .steps, .plot svg, #pile, .lab) { display: none; }
+:root:not([data-js]) .rows button { cursor: auto; }
+:root:not([data-js]) .others > div { padding-top: 24px; }
+:root:not([data-js]) .proof :is(h2, .d), :root:not([data-js]) .pair p { min-height: 0; }
+
+@media (max-width: 980px) {
+  .proof .wrap { gap: 48px; }
+}
+
+@media (max-width: 860px) {
+  .wrap { padding: 0 20px; }
+  .skip { left: 20px; }
+
+  .story { display: block; }
+  .stage { position: sticky; top: 58px; z-index: 2; height: 36svh; margin: 0 -20px; background: linear-gradient(var(--bg) 90%, transparent); }
+  .pin { position: static; height: 100%; margin: 0; }
+  .hint { display: none; }
+  .hero { min-height: 0; padding: 10px 0 48px; }
+  .hero > p { margin-top: 14px; font-size: 16.5px; }
+  .box { margin-top: 22px; }
+  .how { min-height: 0; padding: 20px 0 64px; scroll-margin-top: calc(36svh + 58px); }
+  .seg span { min-height: 44px; padding: 0 15px; }
+  .rows button { padding: 11px 0; scroll-margin-top: 36svh; }
+  #idea { scroll-margin-top: calc(36svh + 90px); }
+
+  .graph { padding: 60px 0 48px; }
+  .graph .wrap { grid-template-columns: minmax(0, 1fr); }
+  .graph .plot { grid-row: 2; }
+  .pair { margin-top: 6px; }
+  .pair > div { gap: 12px; }
+  .pair p { min-height: 74px; }
+
+  .proof { padding: 60px 0; }
+  .proof .wrap { grid-template-columns: minmax(0, 1fr); gap: 64px; }
+  .lab { font-size: 14.5px; }
+
+  .end { padding: 60px 0 26px; }
+  .foot { margin-top: 52px; }
+  .foot span { flex: 1 0 100%; }
+}
+
+@media (max-width: 700px) {
+  .top nav a:not(.keep) { display: none; }
+  .top .wrap { height: 58px; gap: 18px; }
+}
+
+@media (max-width: 660px) {
+  .plot svg { height: 230px; }
+}
+
+/* A thumb needs 44px. These grow without moving anything. */
+@media (pointer: coarse) {
+  .mark, .top nav a, .top .btn, .data summary, .src a, .foot a { position: relative; }
+  .mark::after, .top nav a::after, .top .btn::after, .data summary::after, .src a::after, .foot a::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+}
+
+@media (min-width: 861px) and (max-height: 760px) {
+  .hero { padding-bottom: 28px; }
+  .hero h1 { font-size: 42px; }
+  .hero > p { margin-top: 14px; font-size: 16.5px; }
+  .hero > .small { font-size: 14px; }
+  .box { margin-top: 20px; }
+  .box textarea { height: 70px; }
+  .how { padding: 8px 0 16px; }
+  .how h2 { font-size: 27px; }
+  .idea { margin-top: 10px; font-size: 15px; line-height: 1.6; }
+  .how .seg { margin: 12px 0 6px; }
+  .seg span { min-height: 36px; }
+  .rows button { padding: 6px 0; font-size: 14.5px; }
+  .rows em { font-size: 14px; }
+  .hint { bottom: 12px; }
+}
+
+/* A phone on its side, or a page zoomed in a lot: the block would cover half of what is left to read. */
+@media (max-width: 860px) and (max-height: 480px) {
+  .top, .stage { position: static; }
+  .stage { height: 60svh; }
+  .how, #idea, .rows button { scroll-margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
 @media (forced-colors: active) {
-  mark { background: Mark !important; color: MarkText !important; animation: none !important; }
+  .seg input:checked + span, .steps button[aria-pressed="true"] span { outline: 2px solid Highlight; }
+  .cells i { border: 1px solid CanvasText; }
+  .cells .y { background: Highlight; forced-color-adjust: none; }
 }

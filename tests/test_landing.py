@@ -1,4 +1,4 @@
-"""The landing page: its example is real analyzer output, and links from before it existed still open."""
+"""The landing page: SpecLint's results on it are real, it reads without JavaScript, and older links still open."""
 
 import html
 import json
@@ -14,80 +14,173 @@ from backend.app.analyzer import analyze_spec
 from backend.app.main import app
 from scripts import build_landing
 
-STATIC = Path(__file__).parents[1] / "frontend" / "static"
+ROOT = Path(__file__).parents[1]
+STATIC = ROOT / "frontend" / "static"
 PAGE = (STATIC / "landing.html").read_text(encoding="utf-8")
+STYLES = (STATIC / "landing.css").read_text(encoding="utf-8")
+SCRIPT = (STATIC / "landing.js").read_text(encoding="utf-8")
 SPEC = "Students can create a group chat for their project. Anyone in the group can add or remove people. Messages should load fast."
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 
 
 def plain(markup):
-    text = html.unescape(re.sub(r"<[^>]+>", "", markup))
-    return re.sub(r"\s+", " ", text.translate({0x2018: "'", 0x2019: "'"})).strip()
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<!--.*?-->|<[^>]+>", "", markup))).strip()
 
 
-def test_the_example_is_what_the_analyzer_says_today():
+def part(pattern):
+    return re.search(pattern, PAGE, re.S).group(1)
+
+
+def rows():
+    found = re.findall(r'data-rule="(\w+)" data-sentence="(\d)" data-severity="(\w+)" aria-pressed="\w+"><span>(.*?)</span><i>(\w+)</i><em>(.*?)</em>', PAGE)
+    return [tuple(html.unescape(text) for text in row) for row in found]
+
+
+# What SpecLint says
+
+
+def test_every_result_on_the_page_is_what_the_analyzer_says_today():
     assert build_landing.fill(PAGE) == PAGE, "Run: python -m scripts.build_landing"
 
 
-def test_the_page_shows_the_whole_spec_and_one_question_for_every_issue():
-    report = analyze_spec(title="Group chat", spec_text=SPEC)
-    sentences = [plain(found) for found in re.findall(r'<p class="feature"[^>]*>(.*?)</p>', PAGE, re.S)]
-    questions = [plain(found) for found in re.findall(r"<li>(.*?)</li>", PAGE, re.S)]
+def test_the_seven_questions_are_the_seven_issues():
+    issues = analyze_spec(title="Group chat", spec_text=SPEC).issues
+    sentences = [plain(sentence) for sentence in re.findall(r"<span[^>]*>(.*?)</span>", part(r'id="spec">(.*?)</p>'))]
     assert " ".join(sentences) == SPEC
-    assert len(questions) == len(report.issues) == 7
-    for issue in report.issues:
-        assert sum(issue.to_decide.startswith(question) for question in questions) == 1, issue.to_decide
+    shown = {(rule, title, severity, word.lower(), sentences[int(sentence)]) for rule, sentence, severity, title, word, _ in rows()}
+    assert shown == {(issue.rule, issue.title, issue.severity.value, issue.severity.value, *issue.evidence_quotes) for issue in issues}
+    assert len(rows()) == len(issues) == 7
+    assert "It's seven decisions." in plain(PAGE) and "seven pieces" in PAGE
 
 
-def test_every_question_stands_beside_the_sentence_that_caused_it():
-    report = analyze_spec(title="Group chat", spec_text=SPEC)
-    blocks = re.findall(r'<p class="feature"[^>]*>(.*?)</p>\s*<ul class="asks">(.*?)</ul>', PAGE, re.S)
-    for issue in report.issues:
-        beside = [plain(sentence) for sentence, asks in blocks if any(issue.to_decide.startswith(plain(ask)) for ask in re.findall(r"<li>(.*?)</li>", asks, re.S))]
-        assert beside == issue.evidence_quotes
+def test_someone_who_types_the_same_idea_into_the_tool_gets_the_same_seven():
+    """The tool sends no title of its own for an idea from this page."""
+    named, unnamed = (analyze_spec(title=title, spec_text=SPEC) for title in ("Group chat", "Untitled spec"))
+    assert [issue.title for issue in named.issues] == [issue.title for issue in unnamed.issues]
 
 
-def test_the_count_in_the_heading_is_the_real_one():
-    heading = re.search(r"<!-- count -->(.*?)<!-- /count -->", PAGE, re.S).group(1)
-    assert plain(heading) == "Three sentences, seven things to decide."
+def test_the_shrunk_version_has_no_gaps():
+    report = analyze_spec(title="Group chat", spec_text=plain(part(r'id="shrunk">(.*?)</p>')))
+    assert (report.issues, report.score) == ([], 100)
+    assert "SpecLint finds no gaps here. That doesn't make it perfect" in plain(PAGE)
 
 
-def test_a_new_kind_of_issue_stops_the_script_instead_of_being_left_out(monkeypatch):
-    monkeypatch.delitem(build_landing.PHRASES, "failure")
-    with pytest.raises(ValueError, match="failure"):
-        build_landing.fill(PAGE)
+def test_both_lines_of_the_graph_are_counted_by_the_analyzer():
+    pairs = re.findall(r'<p data-open="(\d)"><b>(.*?)</b><span>(.*?)</span></p>', PAGE)
+    assert len(pairs) == 12
+    for start, name in enumerate(("Rushed", "Thought through")):
+        sentences = [html.unescape(sentence) for _, _, sentence in pairs[start::2]]
+        counts = [len(analyze_spec(title="Group chat", spec_text=" ".join(sentences[: end + 1])).issues) for end in range(6)]
+        assert [int(count) for count, _, _ in pairs[start::2]] == counts
+        assert f"{', '.join(map(str, counts))}." in part(r'id="chart" role="img" aria-label="([^"]*)"')
+        assert [int(cells[start]) for cells in re.findall(r"<tr><th scope=\"row\">\d</th><td>(\d)</td><td>(\d)</td></tr>", PAGE)] == counts
+        for count, (_, label, _) in zip(counts, pairs[start::2], strict=True):
+            assert label == f"{name}: " + ("nothing left open" if not count else f"{count} open question{'s' if count > 1 else ''}")
 
 
-def test_a_phrase_has_to_be_in_the_sentence_that_caused_the_issue(monkeypatch):
-    monkeypatch.setitem(build_landing.PHRASES, "vague", "slowly")
-    with pytest.raises(ValueError, match="slowly"):
-        build_landing.fill(PAGE)
+@pytest.mark.parametrize(
+    ("before", "after", "problem"),
+    [
+        ("Messages should load fast.</span></p>\n          <div", "Messages load within 2 seconds.</span></p>\n          <div", "has rows for"),
+        ("New messages appear within 2 seconds. If a message can't be sent,", "New messages appear quickly. If a message can't be sent,", "isn't free of gaps"),
+    ],
+)
+def test_a_result_that_is_no_longer_true_stops_the_script(before, after, problem):
+    assert PAGE.count(before) == 1
+    with pytest.raises(ValueError, match=problem):
+        build_landing.fill(PAGE.replace(before, after))
+
+
+def test_the_line_under_a_question_stays_the_pages_own():
+    """It is page copy. The script that writes SpecLint's results never touches it, and it never speaks for SpecLint."""
+    lines = [line for *_, line in rows()]
+    assert all(lines) and not any("SpecLint" in line for line in lines)
+    assert "The line under them, in <em>, is this page's own." in PAGE
+    changed = PAGE.replace(f"<em>{lines[0]}</em>", "<em>Another line.</em>")
+    assert changed != PAGE and build_landing.fill(changed) == changed
+
+
+def test_the_holdout_numbers_are_the_recorded_ones():
+    record = (ROOT / "tests" / "holdout-results.md").read_text(encoding="utf-8")
+    recorded = [re.search(rf"\| {name} \| (\d+) of (\d+) \|", record).groups() for name in ("Complete specs that compile with no scored issue", "Thin specs with at least one scored issue", "Expected gaps found")]
+    shown = re.findall(r'<li><b>[^<]*</b><span>(\d+) of (\d+)</span><div class="cells" aria-hidden="true">(.*?)</div>', PAGE)
+    assert [(found, total) for found, total, _ in shown] == recorded
+    for found, total, cells in shown:
+        assert (cells.count('<i class="y">'), cells.count("<i")) == (int(found), int(total))
+
+
+# What the page promises
+
+
+def test_the_links_go_where_they_say():
+    links = {plain(text): address for address, text in re.findall(r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', PAGE, re.S)}
+    code = "https://github.com/PRRanavvv/SpecLint"
+    assert links["See every spec and result"] == f"{code}/blob/main/tests/holdout-results.md"
+    assert links["MIT license"] == f"{code}/blob/main/LICENSE"
+    assert (ROOT / "tests" / "holdout-results.md").is_file() and (ROOT / "LICENSE").is_file()
+    for address in re.findall(r'href="#([\w-]+)"', PAGE):
+        assert f'id="{address}"' in PAGE, address
+
+
+def test_an_idea_never_goes_into_an_address():
+    box = part(r"(<form.*?</form>)")
+    assert "name=" not in box  # a form without JavaScript sends only what has a name
+    assert re.findall(r"location\.assign\((.*?)\)", SCRIPT) == ['"/app"']
+    assert not re.search(r"fetch\(|XMLHttpRequest|sendBeacon|localStorage", SCRIPT)
+
+
+def test_the_page_reads_without_javascript():
+    text = plain(re.sub(r"<script>.*?</script>", "", part(r"<body>(.*?)</body>"), flags=re.S))
+    for wanted in (SPEC, *(row[3] for row in rows()), *(row[5] for row in rows()), "Rushed: 6 open questions", "only 35 in 100", "only about a third", "Nothing to decide, nothing to build."):
+        assert wanted in text
+    # Only the parts that need JavaScript are hidden without it, and anything folded away waits for it.
+    without = re.findall(r":root:not\(\[data-js\]\) :is\((.*?)\) \{ display: none; \}", STYLES)
+    assert without == [".box, .seg, .steps, .plot svg, #pile, .lab"]
+    for rule in re.findall(r"^(.*?) \{[^}]*(?:display: none|visibility: hidden)", STYLES, re.M):
+        if re.search(r"\[data-pane\]|\.rows|\.pair|\.others", rule):
+            assert all("[data-js]" in one for one in rule.split(", ")), rule
+
+
+def test_the_dark_theme_is_the_same_however_it_was_chosen():
+    system = re.search(r':root:not\(\[data-theme="light"\]\) \{(.*?)\}', STYLES, re.S).group(1)
+    chosen = re.search(r':root\[data-theme="dark"\] \{(.*?)\}', STYLES, re.S).group(1)
+    assert system.split() == chosen.split()
 
 
 def test_both_pages_are_served():
     with TestClient(app) as client:
         assert client.get("/").text == PAGE
         assert client.get("/app").text == (STATIC / "index.html").read_text(encoding="utf-8")
-    assert 'href="/app"' in PAGE
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_the_rejected_fonts_are_gone():
+    fonts = {path.name for path in (STATIC / "fonts").iterdir()}
+    assert {"Geologica-Latin.woff2", "Geologica-LICENSE.txt"} <= fonts
+    assert not any(name.startswith(("Gabarito", "Atkinson")) for name in fonts)
+
+
+# Links from before this page existed
+
+
+@needs_node
 @pytest.mark.parametrize(
     "hash, goes_to",
-    [("#analysis=abc-_1", "/app#analysis=abc-_1"), ("#spec=xyz", "/app#spec=xyz"), ("", None), ("#example", None), ("#analysis", None)],
+    [("#analysis=abc-_1", "/app#analysis=abc-_1"), ("#spec=xyz", "/app#spec=xyz"), ("", None), ("#how", None), ("#analysis", None)],
 )
-def test_share_links_from_before_the_landing_page_open_in_the_tool(hash, goes_to):
+@pytest.mark.parametrize("theme, shown", [("dark", "dark"), ("light", "light"), (None, None), ("purple", None)])
+def test_share_links_open_in_the_tool_and_the_theme_follows_it(hash, goes_to, theme, shown):
     script = re.search(r"<script>(.*?)</script>", PAGE, re.S).group(1)
     around = f"""
       const went = [], later = {{}};
       const location = {{ hash: {json.dumps(hash)}, replace: (to) => went.push(to) }};
-      const localStorage = {{ getItem: () => null }}, matchMedia = () => ({{ matches: false }});
+      const localStorage = {{ getItem: (key) => (key === "speclint-stone-theme" ? {json.dumps(theme)} : "wrong key") }};
       const document = {{ documentElement: {{ dataset: {{}} }} }};
       const addEventListener = (name, run) => (later[name] = run);
       {script}
       const atOnce = went.splice(0);
       later.hashchange();
-      console.log(JSON.stringify([atOnce, went]));
+      console.log(JSON.stringify([atOnce, went, document.documentElement.dataset.theme ?? null]));
     """
     out = subprocess.run(["node", "-e", around], capture_output=True, text=True, check=True).stdout
     expected = [goes_to] if goes_to else []
-    assert json.loads(out) == [expected, expected]
+    assert json.loads(out) == [expected, expected, shown]
