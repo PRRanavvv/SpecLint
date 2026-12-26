@@ -6,7 +6,7 @@ It works by rules, not by a language model. The same spec always gives the same 
 
 Demo: not deployed yet
 
-![A spec about transferring a workspace, scored 45 out of 100, with four issues listed beside it](docs/speclint.png)
+![A group chat idea in three sentences, with 7 things to decide listed beside it and a score of 13 out of 100](docs/speclint.png)
 
 ## What it does
 
@@ -36,7 +36,9 @@ pip install -r requirements.txt
 python -m uvicorn backend.app.main:app --port 8000 --no-proxy-headers
 ```
 
-On macOS or Linux, activate with `source .venv/bin/activate`. Then open http://127.0.0.1:8000.
+On macOS or Linux, activate with `source .venv/bin/activate`. Then open http://127.0.0.1:8000. The landing page is at `/` and the tool is at `/app`.
+
+The SpecLint results on the landing page are generated. After changing a rule or an example on that page, run `python -m scripts.build_landing`.
 
 To run the tests and the linter, which also need Node 20 or newer:
 
@@ -101,4 +103,4 @@ This was run before two fixes it led to: a reason at the end of a sentence ("so 
 
 ## License
 
-[MIT](LICENSE), copyright 2026 Pranav Rana. The IBM Plex Sans font has its own [license](frontend/static/fonts/LICENSE.txt).
+[MIT](LICENSE), copyright 2026 Pranav Rana. The font, Geologica, has [its own license](frontend/static/fonts/Geologica-LICENSE.txt).

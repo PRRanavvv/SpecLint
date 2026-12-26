@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 
-const { steps, storage = {}, blocked = false, hash = "", replies = {}, page = {} } = JSON.parse(readFileSync(0, "utf8"));
+const { steps, storage = {}, session = {}, blocked = false, hash = "", replies = {}, page = {} } = JSON.parse(readFileSync(0, "utf8"));
 
 const elements = new Map();
 const written = []; // everything that reaches innerHTML
@@ -25,10 +25,13 @@ function element(name) {
 }
 const find = (selector) => elements.get(selector) || elements.set(selector, element(selector)).get(selector);
 const stored = new Map(Object.entries(storage));
+const handedOver = new Map(Object.entries(session));
 const refuse = () => { throw new Error("Storage is blocked"); };
-const localStorage = blocked
+const storageOn = (map) => blocked
   ? { getItem: refuse, setItem: refuse, removeItem: refuse }
-  : { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, String(value)), removeItem: (key) => stored.delete(key) };
+  : { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key) };
+const localStorage = storageOn(stored);
+const sessionStorage = storageOn(handedOver);
 
 const requests = [];
 const copied = [];
@@ -61,7 +64,7 @@ async function tick(milliseconds) {
   }
   clock = end;
 }
-const window = { localStorage, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: (run, wait = 0) => { timers.set(++lastTimer, { run, at: clock + wait }); return lastTimer; }, clearTimeout: (id) => timers.delete(id), cancelAnimationFrame() {}, requestAnimationFrame() {}, scrollBy() {} };
+const window = { localStorage, sessionStorage, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: (run, wait = 0) => { timers.set(++lastTimer, { run, at: clock + wait }); return lastTimer; }, clearTimeout: (id) => timers.delete(id), cancelAnimationFrame() {}, requestAnimationFrame() {}, scrollBy() {} };
 const context = vm.createContext({
   window, localStorage, fetch, crypto: webcrypto, console, URL, Blob, TextEncoder, TextDecoder, btoa, atob, performance, setTimeout,
   document: { querySelector: find, querySelectorAll: () => [], body: element("body"), documentElement: element("html"), createElement: element },
@@ -70,7 +73,7 @@ const context = vm.createContext({
   AbortController, tick,
   navigator: { onLine: true, clipboard: { writeText: async (text) => copied.push(text) } },
   FormData: class { constructor(form) { this.form = form; } get(name) { return this.form[name]; } },
-  out: {}, replies, requests, copied, written, addresses, stored, find,
+  out: {}, replies, requests, copied, written, addresses, stored, handedOver, find,
 });
 for (const name of ["strictnessSelect", "domainSelect"]) find(`#${name}`).value = name === "strictnessSelect" ? "balanced" : "general";
 // What the visitor's browser has in the form when the script starts: the page's own text, unless a test says otherwise.

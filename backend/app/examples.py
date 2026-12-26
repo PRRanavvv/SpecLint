@@ -1,38 +1,46 @@
-"""The specs in the example menu. The first one is the sample the page opens with."""
+"""The specs in the example menu. The first one is the sample the tool opens with, and the last one has no gaps."""
 
 from .models import ExampleSpec
 
 EXAMPLES = [
     ExampleSpec(
-        title="Transfer workspace ownership",
+        title="Group chat",
         spec_text=(
-            "Workspace admins can transfer ownership to another member. "
-            "The current owner should confirm the transfer and the new owner gets notified. "
-            "The transfer should be simple and safe."
+            "Students can create a group chat for their project. "
+            "Anyone in the group can add or remove people. "
+            "Messages should load fast."
         ),
     ),
     ExampleSpec(
-        title="Two-factor authentication setup",
+        title="Lost and found",
         spec_text=(
-            "Users can enable two-factor authentication from account settings. "
-            "They scan a QR code and enter a verification code. "
-            "The setup should be secure and easy to recover from."
+            "Students can post lost items with a photo. "
+            "The finder can message the owner. "
+            "Old posts are deleted after a while."
         ),
     ),
     ExampleSpec(
-        title="Password reset flow",
+        title="Canteen food ratings",
         spec_text=(
-            "Users can reset their password by entering their email address. "
-            "If the account exists, send a reset link. "
-            "The link should expire and the process should prevent abuse."
+            "Students can rate canteen meals from 1 to 5 stars. "
+            "Anyone can edit a review. "
+            "The average rating should update quickly."
         ),
     ),
     ExampleSpec(
-        title="Connect GitHub repository",
+        title="Sharing class notes",
         spec_text=(
-            "Workspace admins can connect a GitHub repository to a project. "
-            "The app imports pull requests and issues after authorization. "
-            "The connection should be fast, reliable, and easy to disconnect."
+            "Students can upload their class notes. "
+            "Anyone with the link can download them. "
+            "The page should be easy to search."
+        ),
+    ),
+    ExampleSpec(
+        title="Group chat, made smaller",
+        spec_text=(
+            "Students on a project can post messages of up to 500 characters in its group chat. "
+            "New messages appear within 2 seconds. "
+            "If a message can't be sent, it stays in the box and the student sees \"Not sent, try again\"."
         ),
     ),
 ]

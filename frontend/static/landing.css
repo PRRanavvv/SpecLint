@@ -1,0 +1,221 @@
+/* The landing page. Colours, type, buttons and the header are in site.css, which the tool uses too. */
+
+/* The idea and the block */
+
+.story { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 24px; }
+.text { grid-column: 1; }
+.stage { position: relative; grid-column: 2; grid-row: 1 / span 2; }
+.pin { position: sticky; top: 64px; height: calc(100svh - 64px); margin-right: max(-32px - max(0px, (100vw - 1240px) / 2), -400px); overflow: hidden; container-type: size; }
+.pin canvas, .still { -webkit-mask: linear-gradient(90deg, transparent, #000 5% 86%, transparent); mask: linear-gradient(90deg, transparent, #000 5% 86%, transparent); }
+.pin canvas { display: block; width: 100%; height: 100%; visibility: hidden; cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.pin canvas.hit { cursor: pointer; }
+.pin canvas.held { cursor: grabbing; }
+.hint { position: absolute; left: 0; right: 60px; bottom: 22px; visibility: hidden; color: var(--soft); font-size: 14px; text-align: center; pointer-events: none; }
+.pin[data-live] canvas, .pin[data-live] .hint { visibility: visible; }
+
+/* The closed block as a picture, until WebGL has drawn it and for browsers where it can't.
+   The canvas fits the block to the smaller of 92% of its width and its height; the picture is 1.6 of that wide. */
+.still { position: absolute; inset: 0; background: var(--still) center / calc(1.6 * min(92cqw, 100cqh)) auto no-repeat; }
+.pin[data-live] .still { visibility: hidden; }
+.pin[data-choice="shrink"] .still { transform: scale(0.46); transform-origin: 50% 72%; }
+.pin[data-choice="drop"] .still { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Where the block starts its first turn, so the picture and the canvas are one movement. */
+  [data-js] .pin:not([data-flat]) .still { background-image: var(--still-turned); }
+}
+
+.hero { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 64px); padding: 16px 0 56px; }
+.hero > p { max-width: 43ch; margin-top: 20px; color: var(--soft); font-size: 17.5px; }
+.hero > .small { margin-top: 14px; font-size: 14px; }
+.box { margin-top: 30px; padding: 7px; border-radius: 16px; background: var(--raise); transition: box-shadow 0.2s; }
+.box:focus-within { box-shadow: 0 0 0 2px var(--tone); }
+.box textarea { display: block; width: 100%; height: 84px; padding: 13px 15px 4px; border: 0; background: none; font-size: 16.5px; line-height: 1.6; resize: none; outline: 0; }
+.box textarea::placeholder { color: var(--soft); opacity: 1; }
+.box div { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 4px 4px 15px; }
+#ideaMessage { color: var(--soft); }
+
+.how { display: flex; flex-direction: column; justify-content: center; min-height: calc(100svh - 64px); padding: 24px 0 72px; scroll-margin-top: 64px; }
+.idea { margin-top: 16px; color: var(--soft); font-size: 16.5px; line-height: 1.7; text-wrap: pretty; }
+.idea span { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.3s, color 0.3s; }
+.idea .on { background: color-mix(in srgb, var(--tone) 20%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 20%, transparent); color: var(--ink); }
+
+.rows li:last-child button { border-bottom: 1px solid var(--line); }
+.rows button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; width: 100%; padding: 9px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--soft); font-size: 15.5px; line-height: 1.45; text-align: left; cursor: pointer; transition: color 0.2s; }
+.rows button:hover, .rows [aria-pressed="true"] { color: var(--ink); }
+.rows [aria-pressed="true"] { font-weight: 470; }
+.rows i { color: var(--soft); font-size: 13.5px; font-weight: 340; }
+.rows [data-severity="high"] i, .rows [data-severity="critical"] i { color: var(--crit); }
+.rows em { grid-column: 1 / -1; padding: 3px 0 2px; color: var(--soft); font-size: 14.5px; font-weight: 340; }
+.others > div { max-width: 46ch; padding-top: 6px; }
+.others p + p { margin-top: 12px; }
+
+[data-js] .panes, [data-js] .others { display: grid; }
+[data-js] .panes > *, [data-js] .others > * { grid-area: 1 / 1; }
+[data-js] .others { pointer-events: none; }
+[data-js] .others > :not([inert]) { pointer-events: auto; }
+[data-js] [data-pane] { transition: opacity 0.25s, visibility 0.25s; }
+[data-js] [data-pane][inert] { opacity: 0; visibility: hidden; }
+[data-js] .rows [aria-pressed="false"] em, [data-js] .others h3 { display: none; }
+
+/* The graph */
+
+.dark {
+  --ink: var(--on);
+  --soft: var(--on-soft);
+  --line: var(--deep-line);
+  --raise: var(--deep);
+  --btn: #e4dcd1;
+  --btn-ink: #24201d;
+  --bad: #d39a76;
+  --good: #a9b5ae;
+  --tone: #c9a27e;
+  background: var(--deep);
+  color: var(--on);
+}
+.graph { padding: 88px 0 84px; scroll-margin-top: 64px; }
+.graph .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: center; }
+.graph .in { max-width: 42ch; margin-top: 16px; color: var(--soft); }
+.plot { grid-row: span 2; }
+.plot svg { display: block; width: 100%; height: 350px; overflow: visible; touch-action: pan-y; }
+.plot text { fill: var(--soft); font-size: 14px; font-weight: 400; }
+.plot .name { fill: var(--ink); font-size: 15px; font-weight: 460; }
+.plot line { stroke: var(--line); }
+.plot .at { stroke: var(--soft); }
+.plot polyline { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.plot circle { stroke: var(--raise); stroke-width: 2; }
+.plot polyline.bad { stroke: var(--bad); }
+.plot polyline.good { stroke: var(--good); }
+.plot circle.bad, .plot polygon { fill: var(--bad); }
+.plot circle.good { fill: var(--good); }
+.plot polygon { opacity: 0.1; }
+.steps { display: flex; margin-top: 4px; }
+.steps button { display: grid; flex: none; place-items: center; height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 14.5px; cursor: pointer; }
+.steps span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; transition: background 0.2s, color 0.2s; }
+.steps button:hover span { color: var(--ink); }
+.steps button[aria-pressed="true"] span { background: var(--btn); color: var(--btn-ink); }
+.data summary { width: fit-content; padding: 10px 0; color: var(--soft); font-size: 14px; list-style: none; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; }
+.data summary::-webkit-details-marker { display: none; }
+.data table { border-collapse: collapse; font-size: 14px; }
+.data td, .data th { padding: 5px 20px 5px 0; border-top: 1px solid var(--line); font-weight: 340; text-align: left; }
+.pair { align-self: start; max-width: 44ch; margin-top: 30px; }
+.pair > div { display: grid; gap: 18px; }
+.pair > div + div { margin-top: 18px; }
+.pair p { min-height: 76px; font-size: 15.5px; line-height: 1.55; }
+.pair b { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; color: var(--soft); font-size: 14px; }
+.pair b::before { content: ""; width: 18px; height: 3px; border-radius: 2px; background: var(--bad); }
+.pair p + p b::before { background: var(--good); }
+[data-js] .pair > div { margin-top: 0; }
+[data-js] .pair > div:not([data-on]) { display: none; }
+
+/* Other people's results, and SpecLint's own */
+
+.proof { padding: 92px 0 88px; }
+.proof .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 88px; }
+.proof h2 { max-width: 23ch; min-height: 2.36em; }
+#studies h2 { max-width: 16ch; }
+.proof .d { max-width: 46ch; min-height: 78px; margin-top: 16px; color: var(--soft); }
+#pile { display: block; width: 100%; aspect-ratio: 16 / 6.6; margin-top: 10px; }
+.lab { display: flex; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; text-align: center; }
+.lab span { flex: 1; }
+.proof .seg { margin: 20px 0 0; }
+.proof .src { margin-top: 14px; color: var(--soft); font-size: 14px; }
+[data-study][hidden] { display: none; }
+#limits { scroll-margin-top: 96px; }
+.res { margin-top: 26px; }
+.res li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 24px; padding: 19px 0; border-top: 1px solid var(--line); }
+.res li:last-child { border-bottom: 1px solid var(--line); }
+.res b { font-weight: 430; }
+.cells { grid-column: 1 / -1; display: flex; gap: 4px; }
+.cells i { flex: 1; height: 13px; border-radius: 3px; background: color-mix(in srgb, var(--line) 62%, transparent); }
+.cells .y { background: var(--tone); }
+
+/* The end */
+
+.end { position: relative; isolation: isolate; padding: 84px 0 28px; overflow: hidden; }
+#strata { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+
+/* Without JavaScript everything is there to read, and nothing pretends to work. */
+:root:not([data-js]) :is(.theme, .box, .seg, .steps, .plot svg, #pile, .lab) { display: none; }
+:root:not([data-js]) .rows button { cursor: auto; }
+:root:not([data-js]) .others > div { padding-top: 24px; }
+:root:not([data-js]) .proof :is(h2, .d), :root:not([data-js]) .pair p { min-height: 0; }
+
+@media (max-width: 980px) {
+  .proof .wrap { gap: 48px; }
+}
+
+@media (max-width: 860px) {
+  :root { --block: 36svh; } /* the height of the block, which stays above the text */
+  .story { display: block; }
+  .stage { position: sticky; top: 58px; z-index: 2; height: var(--block); margin: 0 -20px; background: linear-gradient(var(--bg) 90%, transparent); }
+  .pin { position: static; height: 100%; margin: 0; }
+  .hint { display: none; }
+  .hero { min-height: 0; padding: 10px 0 48px; }
+  .hero > p { margin-top: 14px; font-size: 16.5px; }
+  .box { margin-top: 22px; }
+  .box textarea { height: 100px; }
+  .how { min-height: 0; padding: 20px 0 64px; scroll-margin-top: calc(var(--block) + 58px); }
+  .seg span { min-height: 44px; padding: 0 15px; }
+  .rows button { padding: 11px 0; scroll-margin-top: var(--block); }
+  #idea { scroll-margin-top: calc(var(--block) + 90px); }
+
+  .graph { padding: 60px 0 48px; }
+  .graph .wrap { grid-template-columns: minmax(0, 1fr); }
+  .graph .plot { grid-row: 2; }
+  .pair { margin-top: 6px; }
+  .pair > div { gap: 12px; }
+  .pair p { min-height: 74px; }
+
+  .proof { padding: 60px 0; }
+  .proof .wrap { grid-template-columns: minmax(0, 1fr); gap: 64px; }
+  .lab { font-size: 14.5px; }
+
+  .end { padding: 60px 0 26px; }
+  .foot { margin-top: 52px; }
+  .foot span { flex: 1 0 100%; }
+}
+
+@media (max-width: 860px) and (max-height: 760px) {
+  :root { --block: 32svh; }
+}
+
+@media (max-width: 660px) {
+  .plot svg { height: 230px; }
+}
+
+/* A thumb needs 44px. These grow without moving anything. */
+@media (pointer: coarse) {
+  .data summary, .src a { position: relative; }
+  .data summary::after, .src a::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+}
+
+@media (min-width: 861px) and (max-height: 760px) {
+  .hero { padding-bottom: 28px; }
+  .hero h1 { font-size: 42px; }
+  .hero > p { margin-top: 14px; font-size: 16.5px; }
+  .hero > .small { font-size: 14px; }
+  .box { margin-top: 20px; }
+  .box textarea { height: 70px; }
+  .how { padding: 8px 0 16px; }
+  .how h2 { font-size: 27px; }
+  .idea { margin-top: 10px; font-size: 15px; line-height: 1.6; }
+  .how .seg { margin: 12px 0 6px; }
+  .seg span { min-height: 36px; }
+  .rows button { padding: 6px 0; font-size: 14.5px; }
+  .rows em { font-size: 14px; }
+  .hint { bottom: 12px; }
+}
+
+/* A phone on its side, or a page zoomed in a lot: the block would cover half of what is left to read. */
+@media (max-width: 860px) and (max-height: 480px) {
+  .stage { position: static; }
+  .stage { height: 60svh; }
+  .how, #idea, .rows button { scroll-margin-top: 0; }
+}
+
+@media (forced-colors: active) {
+  .steps button[aria-pressed="true"] span { outline: 2px solid Highlight; }
+  .cells i { border: 1px solid CanvasText; }
+  .cells .y { background: Highlight; forced-color-adjust: none; }
+}

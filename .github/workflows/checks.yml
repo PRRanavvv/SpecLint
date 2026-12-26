@@ -26,6 +26,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: node --check frontend/static/app.js
+      - run: node --check frontend/static/landing.js
 
   # Together the three parts run every test once. The rewrite tests take most of the time, so they get two of them.
   tests:

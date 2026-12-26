@@ -2,11 +2,11 @@
 window.SPECLINT_SAMPLE = {
  "report": {
   "spec_version_id": null,
-  "title": "Transfer workspace ownership",
+  "title": "Group chat",
   "domain": "general",
   "risk_overlays": [],
   "verdict": "does_not_compile",
-  "score": 45,
+  "score": 13,
   "score_breakdown": {
    "base_score": 100,
    "strictness": "balanced",
@@ -21,25 +21,25 @@ window.SPECLINT_SAMPLE = {
    },
    "penalties": [
     {
-     "severity": "critical",
-     "count": 1,
-     "weight": 28,
-     "subtotal": 28.0
+     "severity": "high",
+     "count": 3,
+     "weight": 17,
+     "subtotal": 51.0
     },
     {
      "severity": "medium",
-     "count": 3,
+     "count": 4,
      "weight": 9,
-     "subtotal": 27.0
+     "subtotal": 36.0
     }
    ],
-   "total_penalty": 55.0,
+   "total_penalty": 87.0,
    "explanation": "Score is out of 100: 100 minus severity-weighted issue penalties, adjusted by strictness and domain context."
   },
   "severity_counts": {
-   "critical": 1,
-   "high": 0,
-   "medium": 3,
+   "critical": 0,
+   "high": 3,
+   "medium": 4,
    "low": 0
   },
   "category_docs": [
@@ -86,102 +86,160 @@ window.SPECLINT_SAMPLE = {
   ],
   "strictness_note": "Balanced - close to planning, default rubric, catches real holes.",
   "domain_note": "Domain: general. No risk overlays selected.",
-  "summary": "This spec is not ready to build. It has 1 serious gap.",
+  "summary": "This spec is not ready to build. It has 3 serious gaps.",
   "intent": {
    "actors": [
-    "owner",
-    "workspace admin"
+    "anyone",
+    "people",
+    "student"
    ],
    "entities": [
-    "owner",
-    "ownership",
-    "transfer"
+    "group chat",
+    "people"
    ],
    "actions": [
-    "confirm",
-    "transfer"
+    "add",
+    "create",
+    "remove"
    ],
    "states": [],
    "explicit_rules": []
   },
   "reading": {
-   "actor": "workspace admin",
-   "action": "transfer",
-   "object": "workspace ownership",
+   "actor": "student",
+   "action": "create",
+   "object": "group chat",
    "certain": true,
    "note": null
   },
   "issues": [
    {
-    "id": "issue_15b6659c25",
-    "rule": "consent",
-    "type": "consent_gap",
-    "severity": "critical",
+    "id": "issue_6d24d9a22d",
+    "rule": "permission",
+    "type": "permission_gap",
+    "severity": "high",
     "base_severity": null,
-    "title": "The new owner may not have agreed",
-    "evidence": "Workspace admins can transfer ownership to another member.",
+    "title": "No limit on who can remove people",
+    "evidence": "Anyone in the group can add or remove people.",
     "evidence_quotes": [
-     "Workspace admins can transfer ownership to another member."
+     "Anyone in the group can add or remove people."
     ],
-    "why_it_matters": "Someone can be handed ownership or control without the spec saying whether they must accept first.",
-    "to_decide": "Does the receiving person have to accept before anything changes? Say what happens if they decline or do nothing.",
+    "why_it_matters": "As written, anyone can remove people. The spec does not say who can't.",
+    "to_decide": "Who can remove people, and who can't? Say what everyone else sees.",
     "to_answer": [
-     "- Acceptance: [Decide: whether the receiving person must accept first, and what happens if they do nothing]"
+     "- Who is allowed: [Decide: who can remove people, and who can't?]"
     ],
     "context_note": null,
     "context_multiplier": null
    },
    {
-    "id": "issue_94d05bbb16",
+    "id": "issue_4dd85c68a8",
+    "rule": "member_removal",
+    "type": "lifecycle_gap",
+    "severity": "high",
+    "base_severity": null,
+    "title": "No one says what happens to a removed person's work",
+    "evidence": "Anyone in the group can add or remove people.",
+    "evidence_quotes": [
+     "Anyone in the group can add or remove people."
+    ],
+    "why_it_matters": "Removing a person ends their access, but the spec does not say what happens to their work or whether they can come back.",
+    "to_decide": "What happens to the removed person and to what they created? Say whether they are told, and how they can come back.",
+    "to_answer": [
+     "- After a removal: [Decide: what happens to the removed person's work, and how they can come back]"
+    ],
+    "context_note": null,
+    "context_multiplier": null
+   },
+   {
+    "id": "issue_c591ff9f04",
+    "rule": "protected_members",
+    "type": "permission_gap",
+    "severity": "high",
+    "base_severity": null,
+    "title": "No one says who can't be removed",
+    "evidence": "Anyone in the group can add or remove people.",
+    "evidence_quotes": [
+     "Anyone in the group can add or remove people."
+    ],
+    "why_it_matters": "The spec does not say whether owners, other admins, or the last remaining admin can be removed.",
+    "to_decide": "Who cannot be removed? Cover owners, other admins, the last admin, and people removing themselves.",
+    "to_answer": [
+     "- Who cannot be removed: [Decide: whether that includes owners, other admins or the last admin]"
+    ],
+    "context_note": null,
+    "context_multiplier": null
+   },
+   {
+    "id": "issue_94d0461634",
     "rule": "vague",
     "type": "unverifiable_claim",
     "severity": "medium",
     "base_severity": null,
-    "title": "'simple' and 'safe' can't be tested",
-    "evidence": "The transfer should be simple and safe.",
+    "title": "'fast' can't be tested",
+    "evidence": "Messages should load fast.",
     "evidence_quotes": [
-     "The transfer should be simple and safe."
+     "Messages should load fast."
     ],
-    "why_it_matters": "'simple' and 'safe' cannot be tested without a number or something a person can observe.",
-    "to_decide": "What do 'simple' and 'safe' mean here? Give a limit, a time, or a result someone can check.",
+    "why_it_matters": "'fast' cannot be tested without a number or something a person can observe.",
+    "to_decide": "What does 'fast' mean here? Give a limit, a time, or a result someone can check.",
     "to_answer": [
-     "- \"simple, safe\" in \"The transfer should be simple and safe\": [Decide: a limit, a time or a result someone can check]"
+     "- \"fast\" in \"Messages should load fast\": [Decide: a limit, a time or a result someone can check]"
     ],
     "context_note": null,
     "context_multiplier": null
    },
    {
-    "id": "issue_d680418fe6",
+    "id": "issue_2e0c514a9a",
+    "rule": "data_constraints",
+    "type": "data_constraint_gap",
+    "severity": "medium",
+    "base_severity": null,
+    "title": "No one says what makes a group chat invalid",
+    "evidence": "Students can create a group chat for their project.",
+    "evidence_quotes": [
+     "Students can create a group chat for their project."
+    ],
+    "why_it_matters": "People can create the group chat, but the spec sets no limits on what counts as valid.",
+    "to_decide": "What makes a group chat invalid, a duplicate or too large? Say which parts are required.",
+    "to_answer": [
+     "- Valid input: [Decide: what makes a group chat invalid, a duplicate or too large?]"
+    ],
+    "context_note": null,
+    "context_multiplier": null
+   },
+   {
+    "id": "issue_d6807efd4a",
     "rule": "failure",
     "type": "failure_mode_gap",
     "severity": "medium",
     "base_severity": null,
-    "title": "No one says what happens if the transfer fails",
-    "evidence": "Workspace admins can transfer ownership to another member.",
+    "title": "No one says what happens if the group chat can't be created",
+    "evidence": "Students can create a group chat for their project.",
     "evidence_quotes": [
-     "Workspace admins can transfer ownership to another member."
+     "Students can create a group chat for their project."
     ],
     "why_it_matters": "Only the successful path is described.",
-    "to_decide": "What happens if the ownership can't be transferred? Say what people see, and whether it is tried again.",
+    "to_decide": "What happens if the group chat can't be created? Say what people see, and whether it is tried again.",
     "to_answer": [
-     "- If it fails: [Decide: what happens if the ownership can't be transferred]"
+     "- If it fails: [Decide: what happens if the group chat can't be created]"
     ],
     "context_note": null,
     "context_multiplier": null
    },
    {
-    "id": "issue_8eec7cf52f",
+    "id": "issue_8eecc9032a",
     "rule": "security",
     "type": "permission_gap",
     "severity": "medium",
     "base_severity": null,
-    "title": "Nothing is logged or limited when ownership is transferred",
-    "evidence": "Workspace admins can transfer ownership to another member.",
+    "title": "Nothing is logged or limited when people are removed",
+    "evidence": "Anyone in the group can add or remove people.",
     "evidence_quotes": [
-     "Workspace admins can transfer ownership to another member."
+     "Anyone in the group can add or remove people."
     ],
-    "why_it_matters": "Letting people transfer the ownership is sensitive, and people can misuse it.",
-    "to_decide": "How would you find out who transferred the ownership, or stop someone misusing it? Say what is written to a log, or how often this is allowed.",
+    "why_it_matters": "Letting someone remove people is sensitive, and it can be misused.",
+    "to_decide": "How would you find out who removed people, or stop someone misusing it? Say what is written to a log, or how often this is allowed.",
     "to_answer": [
      "- Logging and limits: [Decide: what is logged, and how often this is allowed]"
     ],
@@ -193,114 +251,138 @@ window.SPECLINT_SAMPLE = {
   "edge_cases": [
    {
     "title": "Someone without permission tries it",
-    "scenario": "A person who should not be allowed to tries to transfer the workspace ownership.",
+    "scenario": "A person who should not be allowed to tries to create the group chat.",
     "expected_behavior": "The request is refused, the reason is shown, and nothing changes."
    },
    {
-    "title": "The other person declines or does nothing",
-    "scenario": "The workspace admin starts a change to the workspace ownership, but the person it affects never agrees to it.",
-    "expected_behavior": "Nothing changes until they agree."
+    "title": "The item is already finished",
+    "scenario": "The student acts on the group chat after it has expired, completed or been cancelled.",
+    "expected_behavior": "It stays in its final state and the reason is shown."
+   },
+   {
+    "title": "Duplicate or invalid data",
+    "scenario": "The student submits a duplicate, malformed or oversized group chat.",
+    "expected_behavior": "Nothing is saved and the message names the problem."
    },
    {
     "title": "The action fails partway",
-    "scenario": "The connection drops while the workspace admin tries to transfer the workspace ownership.",
+    "scenario": "The connection drops while the student tries to create the group chat.",
     "expected_behavior": "No partial change is saved, and the person is told it failed."
    }
   ],
   "acceptance_tests": [
    {
-    "id": "test_e83037ede6",
-    "name": "Workspace admin can transfer the ownership",
-    "given": "a workspace admin",
-    "when": "the workspace admin transfers ownership to another member",
-    "then": "the ownership is transferred",
+    "id": "test_994e0ee181",
+    "name": "Student can create the group chat",
+    "given": "a student",
+    "when": "the student creates a group chat for their project",
+    "then": "the group chat is created",
     "covers_issue_ids": []
    },
    {
-    "id": "test_23e7541ebf",
-    "name": "Owner must confirm the transfer",
-    "given": "an owner",
-    "when": "the owner confirms the transfer",
-    "then": "the transfer is confirmed",
+    "id": "test_aa8d722499",
+    "name": "Anyone can add the people",
+    "given": "anyone in the group",
+    "when": "they add people",
+    "then": "the people are added",
     "covers_issue_ids": []
    },
    {
-    "id": "test_4e54161b3a",
-    "name": "The new owner gets notified",
-    "given": "a workspace admin",
-    "when": "the workspace admin has transferred ownership",
-    "then": "the new owner gets notified",
+    "id": "test_346e728745",
+    "name": "Anyone can remove the people",
+    "given": "anyone in the group",
+    "when": "they remove people",
+    "then": "the people are removed",
     "covers_issue_ids": []
    },
    {
-    "id": "test_a9cb6e1d63",
-    "name": "Nothing changes until the new owner accepts",
-    "given": "a pending ownership transfer",
-    "when": "the receiving party has not accepted it",
-    "then": "the ownership stays with the current owner",
+    "id": "test_679c9129f2",
+    "name": "Anyone without permission cannot add the people",
+    "given": "anyone who should not have this permission",
+    "when": "they try to add the people",
+    "then": "the request is refused and the people is not added",
     "covers_issue_ids": [
-     "issue_15b6659c25"
+     "issue_6d24d9a22d"
     ]
    },
    {
-    "id": "test_48f8145006",
-    "name": "Failure to transfer the ownership is reported",
-    "given": "a workspace admin whose connection drops partway",
-    "when": "the workspace admin tries to transfer the ownership",
-    "then": "nothing is changed and the workspace admin is told it failed",
+    "id": "test_14f1506686",
+    "name": "Invalid group chat is refused",
+    "given": "a group chat with a missing, duplicate or oversized value",
+    "when": "the student tries to create the group chat",
+    "then": "the group chat is not saved and the message names the problem",
     "covers_issue_ids": [
-     "issue_d680418fe6"
+     "issue_2e0c514a9a"
+    ]
+   },
+   {
+    "id": "test_f62da8ba9d",
+    "name": "Failure to create the group chat is reported",
+    "given": "a student whose connection drops partway",
+    "when": "the student tries to create the group chat",
+    "then": "nothing is changed and the student is told it failed",
+    "covers_issue_ids": [
+     "issue_d6807efd4a"
     ]
    }
   ],
   "traceability": [
    {
-    "requirement": "R1: Workspace admins can transfer ownership to another member.",
+    "requirement": "R1: Students can create a group chat for their project.",
     "tests": [
-     "test_e83037ede6",
-     "test_a9cb6e1d63",
-     "test_48f8145006"
+     "test_994e0ee181",
+     "test_14f1506686",
+     "test_f62da8ba9d"
     ],
     "issues": [
-     "issue_15b6659c25",
-     "issue_d680418fe6",
-     "issue_8eec7cf52f"
+     "issue_2e0c514a9a",
+     "issue_d6807efd4a"
     ]
    },
    {
-    "requirement": "R2: The current owner should confirm the transfer and the new owner gets notified.",
+    "requirement": "R2: Anyone in the group can add or remove people.",
     "tests": [
-     "test_23e7541ebf",
-     "test_4e54161b3a"
+     "test_aa8d722499",
+     "test_346e728745",
+     "test_679c9129f2"
     ],
-    "issues": []
+    "issues": [
+     "issue_6d24d9a22d",
+     "issue_4dd85c68a8",
+     "issue_c591ff9f04",
+     "issue_8eecc9032a"
+    ]
    },
    {
-    "requirement": "R3: The transfer should be simple and safe.",
+    "requirement": "R3: Messages should load fast.",
     "tests": [],
     "issues": [
-     "issue_94d05bbb16"
+     "issue_94d0461634"
     ]
    }
   ],
-  "rewritten_spec": "# Transfer workspace ownership\n\nPrimary actor: workspace admin.\nPrimary object: workspace ownership.\n\n## Requirements\n- Workspace admins can transfer ownership to another member.\n- The current owner should confirm the transfer and the new owner gets notified.\n- The transfer should be simple and safe.\n\n## Decisions\n- Acceptance: [Decide: whether the receiving person must accept first, and what happens if they do nothing]\n- \"simple, safe\" in \"The transfer should be simple and safe\": [Decide: a limit, a time or a result someone can check]\n- If it fails: [Decide: what happens if the ownership can't be transferred]\n- Logging and limits: [Decide: what is logged, and how often this is allowed]"
+  "rewritten_spec": "# Group chat\n\nPrimary actor: student.\nPrimary object: group chat.\n\n## Requirements\n- Students can create a group chat for their project.\n- Anyone in the group can add or remove people.\n- Messages should load fast.\n\n## Decisions\n- Who is allowed: [Decide: who can remove people, and who can't?]\n- After a removal: [Decide: what happens to the removed person's work, and how they can come back]\n- Who cannot be removed: [Decide: whether that includes owners, other admins or the last admin]\n- \"fast\" in \"Messages should load fast\": [Decide: a limit, a time or a result someone can check]\n- Valid input: [Decide: what makes a group chat invalid, a duplicate or too large?]\n- If it fails: [Decide: what happens if the group chat can't be created]\n- Logging and limits: [Decide: what is logged, and how often this is allowed]"
  },
  "examples": [
   {
-   "title": "Transfer workspace ownership",
-   "spec_text": "Workspace admins can transfer ownership to another member. The current owner should confirm the transfer and the new owner gets notified. The transfer should be simple and safe."
+   "title": "Group chat",
+   "spec_text": "Students can create a group chat for their project. Anyone in the group can add or remove people. Messages should load fast."
   },
   {
-   "title": "Two-factor authentication setup",
-   "spec_text": "Users can enable two-factor authentication from account settings. They scan a QR code and enter a verification code. The setup should be secure and easy to recover from."
+   "title": "Lost and found",
+   "spec_text": "Students can post lost items with a photo. The finder can message the owner. Old posts are deleted after a while."
   },
   {
-   "title": "Password reset flow",
-   "spec_text": "Users can reset their password by entering their email address. If the account exists, send a reset link. The link should expire and the process should prevent abuse."
+   "title": "Canteen food ratings",
+   "spec_text": "Students can rate canteen meals from 1 to 5 stars. Anyone can edit a review. The average rating should update quickly."
   },
   {
-   "title": "Connect GitHub repository",
-   "spec_text": "Workspace admins can connect a GitHub repository to a project. The app imports pull requests and issues after authorization. The connection should be fast, reliable, and easy to disconnect."
+   "title": "Sharing class notes",
+   "spec_text": "Students can upload their class notes. Anyone with the link can download them. The page should be easy to search."
+  },
+  {
+   "title": "Group chat, made smaller",
+   "spec_text": "Students on a project can post messages of up to 500 characters in its group chat. New messages appear within 2 seconds. If a message can't be sent, it stays in the box and the student sees \"Not sent, try again\"."
   }
  ]
 };

@@ -2,6 +2,7 @@ const SUPPRESSIONS_STORAGE_KEY = "speclint-suppressions";
 const DECISIONS_STORAGE_KEY = "speclint-decisions";
 const RUN_HISTORY_STORAGE_KEY = "speclint-run-history";
 const WORKSPACE_STORAGE_KEY = "speclint-workspace";
+const IDEA_STORAGE_KEY = "speclint-idea"; // written by landing.js
 const WORKSPACE_KEY = /^[0-9a-f]{64}$/;
 const THEME_STORAGE_KEY = "speclint-stone-theme";
 const API_BASE_URL = (window.SPECLINT_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
@@ -36,8 +37,11 @@ const state = {
   analysisRequestId: 0,
   sharedReadOnly: false,
   ownRecords: null,
+  checking: false,
+  typed: null, // the text as it was last typed, or null once it was checked or replaced
   waking: false, // the visitor has been told the server is starting
   retry: null, // how to run again what could not be run
+  work: 0, // goes up when the visitor clears their work
 };
 
 const server = { awake: false, waking: null, timer: 0 };
@@ -53,6 +57,7 @@ const TABS = ["tests", "rewrite", "trace", "history"];
 const els = {
   titleInput: document.querySelector("#titleInput"),
   specInput: document.querySelector("#specInput"),
+  spec: document.querySelector(".spec"),
   specMarks: document.querySelector("#specMarks"),
   specForm: document.querySelector("#specForm"),
   editorStatus: document.querySelector("#editorStatus"),
@@ -64,6 +69,7 @@ const els = {
   contextButton: document.querySelector("#contextButton"),
   contextPanel: document.querySelector("#contextPanel"),
   riskOverlayInputs: document.querySelectorAll("[name='riskOverlay']"),
+  header: document.querySelector("header"),
   main: document.querySelector("main"),
   results: document.querySelector("#results"),
   noResults: document.querySelector("#noResults"),
@@ -71,9 +77,12 @@ const els = {
   scoreValue: document.querySelector("#scoreValue"),
   settledText: document.querySelector("#settledText"),
   settledHint: document.querySelector("#settledHint"),
+  scoreHint: document.querySelector("#scoreHint"),
+  wholeReading: document.querySelector("#wholeReading"),
   verdictText: document.querySelector("#verdictText"),
   sampleNote: document.querySelector("#sampleNote"),
   summaryText: document.querySelector("#summaryText"),
+  shortText: document.querySelector("#shortText"),
   ledger: document.querySelector("#ledger"),
   rubricText: document.querySelector("#rubricText"),
   strictnessHelp: document.querySelector("#strictnessHelp"),
@@ -106,6 +115,8 @@ const els = {
   shareButton: document.querySelector("#shareButton"),
   downloadButton: document.querySelector("#downloadButton"),
   themeToggle: document.querySelector("#themeToggle"),
+  clearWorkButton: document.querySelector("#clearWorkButton"),
+  clearWorkDialog: document.querySelector("#clearWorkDialog"),
   toast: document.querySelector("#toast"),
   announcer: document.querySelector("#announcer"),
 };
@@ -294,7 +305,14 @@ function workspaceKey() {
   return sessionWorkspaceKey;
 }
 
-async function api(path, options = {}) {
+// Once the visitor has cleared their work, nothing may follow from an answer to an older request.
+async function api(path, options) {
+  const { work } = state;
+  const answer = await request(path, options).then((value) => () => value, (error) => () => { throw error; });
+  return work === state.work ? answer() : new Promise(() => {});
+}
+
+async function request(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
   if (/^\/api\/(?:analyze|decisions|suppressions)\b/.test(path)) headers["X-SpecLint-Workspace"] = workspaceKey();
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
@@ -444,12 +462,12 @@ function toast(message) {
   toast.timer = window.setTimeout(() => els.toast.classList.remove("show"), 2800);
 }
 
-function verdictLabel(verdict) {
-  return {
-    compiles: "Compiles",
-    compiles_with_warnings: "Compiles with warnings",
-    does_not_compile: "Does not compile",
-  }[verdict];
+// The API's own names stay as they are. "Nearly there" is only said once no serious gap is open, and "No gaps found"
+// when there are none, not even small ones.
+function verdictLabel({ verdict, issues }) {
+  if (verdict === "does_not_compile") return "Still a lot to decide";
+  if (rowsShown("action").some(({ issue }) => isSerious(issue))) return "Not ready yet";
+  return verdict === "compiles" && !issues.length ? "No gaps found" : "Nearly there";
 }
 
 function humanize(value) {
@@ -487,9 +505,9 @@ function setRiskOverlays(overlays = []) {
   renderContextButton();
 }
 
-// The closed panel still says how many boxes are ticked.
+// The closed panel still says how many of its settings were changed.
 function renderContextButton() {
-  const chosen = selectedRiskOverlays().length;
+  const chosen = selectedRiskOverlays().length + (els.strictnessSelect.value !== "balanced") + (els.domainSelect.value !== "general");
   els.contextButton.textContent = chosen ? `Context (${chosen})` : "Context";
   els.contextButton.classList.toggle("in-use", chosen > 0);
 }
@@ -506,7 +524,7 @@ function currentSpecText() {
 
 function renderExamples() {
   els.exampleSelect.innerHTML =
-    `<option value="">Your own spec</option>` +
+    `<option value="">Your own idea</option>` +
     state.examples
       .map((example, index) => `<option value="${index}">${escapeHtml(example.title)}</option>`)
       .join("");
@@ -539,15 +557,15 @@ function showProblem(title, text, canRetry = false) {
 }
 
 const problems = {
-  empty: ["Nothing to analyze yet", "Paste a spec, or pick an example above."],
+  empty: ["Nothing to check yet", "Describe your idea, or pick an example above."],
   unclear: [
     "This doesn't read as a requirement yet",
-    'Say who does what. For example: "Patients can cancel an appointment until 24 hours before it starts."',
+    'Say who does what. For example: "Students can rate canteen meals from 1 to 5 stars."',
   ],
-  unreachable: ["Can't reach the analyzer", "Your spec is safe here. Check your connection, then try again.", true],
-  offline: ["You're offline", "Your spec is safe here. Try again when you're connected.", true],
-  asleep: ["The analyzer isn't answering", "Your spec is safe here. It may still be starting.", true],
-  broken: ["The analyzer hit a problem", "Your spec is safe here. Try again in a moment."],
+  unreachable: ["Can't reach the analyzer", "Your text is safe here. Check your connection, then try again.", true],
+  offline: ["You're offline", "Your text is safe here. Try again when you're connected.", true],
+  asleep: ["The analyzer isn't answering", "Your text is safe here. It may still be starting.", true],
+  broken: ["The analyzer hit a problem", "Your text is safe here. Try again in a moment."],
 };
 
 function problemWith(specText) {
@@ -555,8 +573,8 @@ function problemWith(specText) {
   if (specText.length < SHORTEST_SPEC) return problems.unclear;
   if (specText.length > LONGEST_REWRITE) {
     return [
-      "This spec is too long",
-      `It has ${specText.length.toLocaleString("en")} characters and the limit is ${LONGEST_SPEC.toLocaleString("en")}. Analyze one feature at a time.`,
+      "This is too long",
+      `It has ${specText.length.toLocaleString("en")} characters and the limit is ${LONGEST_SPEC.toLocaleString("en")}. Check one feature at a time.`,
     ];
   }
   return null;
@@ -564,16 +582,18 @@ function problemWith(specText) {
 
 function problemFrom(error) {
   if (!error.status) return problems.unreachable;
-  if (error.status === 429) return ["You've reached the limit for now", `Your spec is safe here. Try again in ${plural(error.retryAfter, "second")}.`, true];
+  if (error.status === 429) return ["You've reached the limit for now", `Your text is safe here. Try again in ${plural(error.retryAfter, "second")}.`, true];
   if (error.status === 422) return problems.unclear;
-  if (error.status === 413) return ["This spec is too large", "Analyze one feature at a time."];
+  if (error.status === 413) return ["This is too large", "Check one feature at a time."];
   return problems.broken;
 }
 
 // `slowAfter` is how long a run may take before the page says that the server is starting.
 function setAnalyzing(isAnalyzing, slowAfter = SLOW_RUN_MS) {
   els.results.setAttribute("aria-busy", String(isAnalyzing));
-  els.analyzeButton.textContent = isAnalyzing ? "Analyzing" : "Analyze";
+  els.analyzeButton.textContent = isAnalyzing ? "Checking" : "Check it";
+  state.checking = isAnalyzing;
+  if (!state.report) renderNoResults();
   window.clearTimeout(setAnalyzing.timer);
   state.waking = false;
   if (isAnalyzing) setAnalyzing.timer = window.setTimeout(showWaking, slowAfter);
@@ -581,7 +601,7 @@ function setAnalyzing(isAnalyzing, slowAfter = SLOW_RUN_MS) {
 
 function showWaking() {
   state.waking = true;
-  showStatus("Waking the analyzer, this can take about a minute", "Your spec stays here and runs as soon as it's ready.");
+  showStatus("Waking the analyzer, this can take about a minute", "Your text stays here and is checked as soon as it's ready.");
 }
 
 function readOnlyBlocked() {
@@ -600,8 +620,13 @@ function runPrimaryAction() {
 function showResults(withUndo = false) {
   const topOf = (element) => element.getBoundingClientRect().top;
   const target = withUndo && topOf(els.editorStatus) < topOf(els.results) ? els.editorStatus : els.results;
-  if (topOf(target) >= 0 && topOf(els.results) <= window.innerHeight * 0.6) return;
+  if (topOf(target) >= coveredByHeader() && topOf(els.results) <= window.innerHeight * 0.6) return;
   target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+}
+
+// The header stays at the top of the window, so what is behind it can't be seen.
+function coveredByHeader() {
+  return Math.max(0, els.header.getBoundingClientRect().bottom);
 }
 
 function prefersReducedMotion() {
@@ -612,7 +637,7 @@ async function analyze(options = {}) {
   const { recordHistory = true, focusResult = true, replaced = "", isSecondTry = false } = options;
   leaveSharedView();
   state.retry = options;
-  const title = els.titleInput.value.trim() || "Untitled spec";
+  const title = els.titleInput.value.trim() || "Untitled idea";
   const specText = currentSpecText();
   const problem = problemWith(specText);
   const requestId = ++state.analysisRequestId; // also drops the answer to any run still going
@@ -655,13 +680,14 @@ async function analyze(options = {}) {
     state.report = report;
     if (recordHistory) addHistory(report, specText);
     state.analyzedSpecText = specText;
+    if (specText === currentSpecText()) state.typed = null;
     state.source = null;
     state.decidingIssueId = null;
     state.suppressingIssueId = null;
     openWorstIssue();
     showDone();
     renderReport();
-    els.announcer.textContent = `${verdictLabel(report.verdict)}. ${report.score} out of 100. ${issueCountText()}.`;
+    els.announcer.textContent = `${issueCountText()}. Score: ${report.score} out of 100.`;
     if (focusResult) showResults(Boolean(replaced));
   } catch (error) {
     if (requestId !== state.analysisRequestId) return undefined;
@@ -693,6 +719,7 @@ function onSpecInput() {
   if (state.report) hideStatus();
   forgetReplaced();
   state.source = null;
+  holdHeight();
   renderStale();
   renderMarks();
   renderExampleChoice();
@@ -714,7 +741,7 @@ function forgetReplaced() {
 
 function addHistory(report, specText) {
   const previous = state.history[0];
-  const title = report.title || els.titleInput.value.trim() || "Untitled spec";
+  const title = report.title || els.titleInput.value.trim() || "Untitled idea";
   if (previous?.specText === specText && previous?.title === title) {
     previous.delta = report.score - previous.score;
     previous.score = report.score;
@@ -745,9 +772,17 @@ function addHistory(report, specText) {
   storeHistory();
 }
 
+// The box is as tall as its text. While someone types it only grows, so that nothing moves back and forth under their
+// hands. It fits the text again when that is checked or replaced.
+function holdHeight() {
+  state.typed = els.specInput.value;
+  els.spec.style.setProperty("--held", `${els.spec.offsetHeight}px`);
+}
+
 // The spec with one issue's sentence marked. It sits behind the transparent text of the editor.
 function renderMarks() {
   const text = els.specInput.value;
+  if (text !== state.typed) els.spec.style.setProperty("--held", "0px");
   const issue = [...(state.report?.issues || []), ...(state.report?.worth_checking || [])].find((item) => item.id === state.openIssueId);
   const spans = state.source ? sentenceSpans(text, [state.source]) : issue ? sentenceSpans(text, issue.evidence_quotes || []) : [];
   let html = "";
@@ -792,10 +827,12 @@ function revealMark() {
 function renderReport() {
   const report = state.report;
   if (!report) return;
+  // The first result settles in. Later ones change in place.
+  els.report.classList.toggle("arriving", els.report.hidden && !isSample());
   els.noResults.hidden = true;
   els.report.hidden = false;
   els.scoreValue.textContent = String(report.score);
-  els.verdictText.textContent = verdictLabel(report.verdict);
+  els.verdictText.textContent = verdictLabel(report);
   els.sampleNote.hidden = !isSample();
   els.summaryText.textContent = summaryText(report);
   renderSettled(report.issues);
@@ -823,17 +860,25 @@ function isSample() {
   return state.report === SAMPLE.report;
 }
 
-// The server's summary counts what it found. Once something is settled, count what is left.
-function summaryText({ summary, issues }) {
+const isSerious = (issue) => ["critical", "high"].includes(issue.severity);
+
+// What the headline's number means. Once something is settled, this counts what is left.
+function summaryText({ summary, issues, reading }) {
   const left = rowsShown("action").map(({ issue }) => issue);
-  if (left.length === issues.length) return summary;
-  if (!left.length) return "Every issue is decided or accepted. The spec itself still has the gaps.";
-  const isSerious = (issue) => ["critical", "high"].includes(issue.severity);
   const serious = left.filter(isSerious).length;
+  if (!issues.length) return reading?.actor || reading?.object ? "" : summary; // the text may not have been understood
+  if (left.length === issues.length) return seriousText(serious, left.length);
+  if (!left.length) return "Every issue is decided or accepted. The spec itself still has the gaps.";
   if (serious) return `${plural(serious, "serious gap")} still open.`;
   const settled = issues.filter(isSerious).length;
   const smaller = `${plural(left.length, settled ? "smaller issue" : "issue")} still open.`;
   return settled ? `${settled === 1 ? "The serious gap is" : "The serious gaps are"} settled. ${smaller}` : smaller;
+}
+
+function seriousText(serious, all) {
+  if (!serious) return all === 1 ? "It isn't a serious one." : "None of them is serious.";
+  if (serious === all) return all === 1 ? "It's a serious one." : "All of them are serious.";
+  return serious === 1 ? "1 is serious, and it comes first." : `${serious} are serious, and they come first.`;
 }
 
 // The score belongs to the spec, so a decision is shown next to it and never changes it.
@@ -842,18 +887,34 @@ function renderSettled(issues) {
   const accepted = acceptedRiskRecords(issues).length;
   const parts = [decided && `${decided} decided`, accepted && `${accepted} accepted`].filter(Boolean);
   els.settledText.hidden = !parts.length;
-  els.settledText.innerHTML = parts.map((part) => `<span>${part}</span>`).join(" ");
-  els.settledHint.hidden = !parts.length || state.sharedReadOnly;
-  els.settledHint.textContent = "Add the answer to the spec to raise the score.";
+  els.settledText.textContent = parts.join(", ");
+  els.verdictText.hidden = parts.length > 0 || !issues.length; // it describes the text, not what was decided since
+  for (const hint of [els.settledHint, els.scoreHint]) {
+    hint.hidden = !parts.length || state.sharedReadOnly;
+    hint.textContent = "Add the answer to the spec to raise the score.";
+  }
+  els.shortText.textContent = shortText(els.settledText.textContent);
+}
+
+// On a phone the verdict and the summary share one line, so that the first issue is close to the headline.
+function shortText(settled) {
+  const { issues } = state.report;
+  const left = rowsShown("action").map(({ issue }) => issue);
+  const serious = left.filter(isSerious).length;
+  let says = `${verdictLabel(state.report)}, ${serious || "none"} serious.`;
+  if (settled) says = `${settled}, ${serious ? plural(serious, "serious gap") : plural(left.length, "smaller gap")} open.`;
+  if (settled && !left.length) says = `${settled}, but the spec still has the gaps.`;
+  return [isSample() && "Sample.", issues.length && says].filter(Boolean).join(" ");
 }
 
 function renderNoResults() {
   els.report.hidden = true;
   els.noResults.hidden = false;
-  els.noResults.innerHTML = `
-    <h2>No results yet</h2>
-    <p>Paste a spec or pick an example, then press Analyze. You'll get a score, the gaps found, and the sentence behind each one.</p>
-  `;
+  els.noResults.classList.toggle("waiting", state.checking);
+  els.noResults.innerHTML = state.checking
+    ? `<h2>Checking your idea</h2><ul class="ghosts" aria-hidden="true"><li></li><li></li><li></li><li></li></ul>`
+    : `<h2>${currentSpecText() ? "Not checked yet" : "Nothing here yet"}</h2>
+      <p>${currentSpecText() ? "Press Check it" : "Describe your idea or pick an example, then press Check it"}. You'll see what is still undecided, and the sentence behind each question.</p>`;
 }
 
 function renderLedger(report) {
@@ -880,9 +941,20 @@ const THEN = `<svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"
 function renderReading(reading) {
   const parts = reading ? [reading.actor, reading.action, reading.object].filter(Boolean).map(escapeHtml) : [];
   const line = parts.length ? `<span>Read as:</span> ${parts.join(THEN)}` : "";
-  const note = reading && !reading.certain ? `<span>${escapeHtml(reading.note || "This spec was hard to read, so check that this is what you meant.")}</span>` : "";
+  const doubt = reading && !reading.certain ? escapeHtml(reading.note || "This spec was hard to read, so check that this is what you meant.") : "";
+  const note = doubt && `<span>${doubt}</span>`;
   els.readAs.hidden = !line && !note;
-  els.readAs.innerHTML = [line, note].filter(Boolean).join(line && note ? ". " : "");
+  const whole = [line, note].filter(Boolean).join(line && note ? ". " : "");
+  els.readAs.innerHTML = note ? `<span class="wide">${whole}</span><span class="narrow">${shortNote(parts, doubt)}</span>` : whole;
+  // A phone may cut this line short, so it has the whole of it next to the score.
+  els.wholeReading.innerHTML = whole;
+  els.wholeReading.hidden = !note && parts.join("").length < 24;
+}
+
+// The same doubt in one line, for a phone.
+function shortNote(parts, note) {
+  if (parts.length === 3) return `Is this right? ${parts.join(THEN)}`;
+  return parts.length ? note : "No clear action found, so this may miss things.";
 }
 
 function renderStale() {
@@ -891,8 +963,8 @@ function renderStale() {
 
 function issueCountText() {
   const open = rowsShown("action").length;
-  if (open) return plural(open, "open issue");
-  return state.report.issues.length ? "No open issues" : "No issues found";
+  if (open) return `${plural(open, "thing")} to decide`;
+  return state.report.issues.length ? "Nothing left to decide" : "No gaps found";
 }
 
 // A decision whose sentence has changed is open again, and comes first.
@@ -940,9 +1012,7 @@ function emptyListText() {
   return "Every issue has been decided or accepted.";
 }
 
-const CHEVRON = `<svg width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><path d="M5 7l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>`;
-
-// A closed row is one button and nothing else. Everything there is to do with an issue is inside it.
+// A closed row is a title and nothing else. The sentence, the question and what to do with it are inside.
 function issueMarkup({ issue, kind, record, status }) {
   const id = escapeHtml(issue.id);
   const open = state.openIssueId === issue.id;
@@ -951,12 +1021,11 @@ function issueMarkup({ issue, kind, record, status }) {
   return `
     <li class="issue ${status === "unsure" ? "" : escapeHtml(issue.severity)}">
       <button class="issue-row" type="button" aria-expanded="${open}" aria-controls="more-${id}" data-toggle="${id}">
-        ${CHEVRON}
-        ${status === "unsure" ? "" : `<span class="severity">${escapeHtml(sentenceCase(issue.severity))}</span>`}
         <span class="name"><b>${escapeHtml(issue.title)}</b>${note ? ` <span class="note">${note}</span>` : ""}</span>
-        <span class="quote">${quotes.filter(Boolean).map((quote) => `<span>&ldquo;${escapeHtml(quote)}&rdquo;</span>`).join(" ")}</span>
+        ${status === "unsure" ? "" : `<span class="severity">${escapeHtml(sentenceCase(issue.severity))}</span>`}
       </button>
       <div class="more" id="more-${id}"${open ? "" : " hidden"}>
+        <p class="quote">${quotes.filter(Boolean).map((quote) => `<mark>${escapeHtml(quote)}</mark>`).join(" ")}</p>
         ${definitions([...(record ? recordRows(kind, record, status) : []), ...detailRows(issue)])}
         ${formMarkup(issue, status) || actionsMarkup({ issue, kind, status })}
       </div>
@@ -980,8 +1049,8 @@ function formMarkup(issue, status) {
 function detailRows(issue) {
   const inForm = state.decidingIssueId === issue.id; // the form already asks the question
   return [
-    ["Why", issue.why_it_matters],
     inForm ? [] : ["To decide", issue.to_decide],
+    ["Why", issue.why_it_matters],
     issue.base_severity ? ["Severity", `${sentenceCase(issue.severity)} here, usually ${humanize(issue.base_severity)}. ${issue.context_note || ""}`] : [],
   ];
 }
@@ -999,7 +1068,7 @@ function recordRows(kind, record, status) {
 function definitions(rows) {
   return `<dl>${rows
     .filter(([, text]) => text)
-    .map(([name, text]) => `<dt>${name}</dt><dd>${escapeHtml(text)}</dd>`)
+    .map(([name, text]) => `<dt>${name}</dt><dd${name === "To decide" ? ` class="ask-first"` : ""}>${escapeHtml(text)}</dd>`)
     .join("")}</dl>`;
 }
 
@@ -1015,12 +1084,16 @@ function actionsMarkup({ issue, kind, status }) {
   return `<div class="actions">${buttons.join("")}</div>`;
 }
 
+// The landing page says that ideas aren't saved on the server. This is where a sentence of one can be.
+const KEPT = `<small>Your name, your note and the sentence it's about are saved on our server and deleted 30 days after the last change.</small>`;
+
 function decisionForm(issue) {
   return `
     <form class="settle decision-form" data-issue-id="${escapeHtml(issue.id)}">
       <p>${escapeHtml(issue.to_decide || "What did you decide?")}</p>
       <label><span>Decision</span><textarea name="decisionNote" maxlength="620" required></textarea></label>
       <label><span>Decided by</span><input name="owner" maxlength="80" autocomplete="off" required /></label>
+      ${KEPT}
       <div>
         <button class="btn btn-main" type="submit">Save decision</button>
         <button class="btn" type="button" data-action="cancel" data-issue-id="${escapeHtml(issue.id)}">Cancel</button>
@@ -1037,6 +1110,7 @@ function suppressionForm(issue) {
         <label><span>Accepted by</span><input name="owner" maxlength="80" autocomplete="off" required /></label>
         <label><span>Until</span><input name="expiresAt" type="date" min="${todayIso()}" required /></label>
       </div>
+      ${KEPT}
       <div>
         <button class="btn btn-main" type="submit">Accept risk</button>
         <button class="btn" type="button" data-action="cancel" data-issue-id="${escapeHtml(issue.id)}">Cancel</button>
@@ -1088,7 +1162,7 @@ function focusAction(action, issueId) {
 // The tabs under the results
 
 const MOST_TESTS = 60; // the server lists no more than this
-const ANALYZE_FIRST = (what) => `Analyze a spec to see ${what}.`;
+const CHECK_FIRST = (what) => `Check an idea to see ${what}.`;
 
 function renderTabs() {
   const { report } = state;
@@ -1167,7 +1241,7 @@ function renderTests(report) {
   els.copyTestsButton.hidden = !tests.length;
   els.testsNote.textContent = tests.length
     ? `${tests.length < MOST_TESTS ? `${plural(tests.length, "test")}.` : `The first ${MOST_TESTS} tests. A shorter spec shows all of them.`}${suggested ? ` ${suggested} ${suggested === 1 ? "is a suggestion" : "are suggestions"} for gaps in the spec, so check ${suggested === 1 ? "it matches" : "they match"} what you decide.` : ""}`
-    : report ? "No tests. The spec needs a sentence that says who does what." : ANALYZE_FIRST("its acceptance tests");
+    : report ? "No tests. The spec needs a sentence that says who does what." : CHECK_FIRST("its acceptance tests");
   els.testsList.innerHTML = tests.map((test, index) => testMarkup(test, index, report)).join("");
 }
 
@@ -1239,7 +1313,7 @@ function renderRewrite() {
   const same = rewrite.trim() === before.trim();
   const questions = count(rewrite.match(/\[Decide: /g));
   els.rewriteNote.textContent = !rewrite
-    ? ANALYZE_FIRST("it as one requirement per line")
+    ? CHECK_FIRST("it as one requirement per line")
     : same
       ? `This is already the version in the editor.${questions ? ` ${plural(questions, "open question")} left to answer.` : ""}`
       : questions
@@ -1338,7 +1412,7 @@ function renderIntent(intent) {
 
 function renderTrace(report) {
   if (!report) {
-    els.traceList.innerHTML = `<p class="nothing">${ANALYZE_FIRST("which sentence led to which test")}</p>`;
+    els.traceList.innerHTML = `<p class="nothing">${CHECK_FIRST("which sentence led to which test")}</p>`;
     return;
   }
   const settled = new Set([...decisionRecords(report.issues), ...acceptedRiskRecords(report.issues)].map(({ issue }) => issue.id));
@@ -1373,15 +1447,16 @@ function renderHistory() {
         (run, index) => `
           <li>
             <button class="run" type="button" data-run="${index}">
-              <span class="run-score">${escapeHtml(run.score ?? "?")}<span class="hidden-label"> out of 100</span></span>
-              <b>${escapeHtml(run.title || "Untitled spec")}</b>
+              <b>${escapeHtml(run.title || "Untitled idea")}</b>
+              <span class="run-count">${Number(run.issueCount) ? `${Number(run.issueCount)} to decide` : "Nothing open"}</span>
+              <span class="run-score">${escapeHtml(run.score ?? "?")} of 100</span>
               <span class="run-time">${escapeHtml(runTime(run))}</span>
               <span class="run-restore">Restore</span>
             </button>
           </li>
         `,
       )
-      .join("") || `<li class="none">Nothing here yet. Specs you analyze are kept in this browser, so you can come back to them.</li>`;
+      .join("") || `<li class="none">Nothing here yet. The ideas you check are kept in this browser, so you can come back to them.</li>`;
 }
 
 function runTime(run) {
@@ -1424,9 +1499,44 @@ function clearSpec() {
     renderMarks();
     renderNoResults();
     renderTabs();
-    showStatus("Spec cleared.");
+    showStatus("Text cleared.");
   }
   focusSpec();
+}
+
+function askToClearWork() {
+  els.clearWorkDialog.returnValue = "";
+  els.clearWorkDialog.showModal();
+}
+
+// Everything but the theme, for the next person at a shared computer. There is no Undo, because that would keep a copy.
+function clearWork() {
+  leaveSharedView();
+  state.work += 1;
+  state.analysisRequestId += 1;
+  sessionWorkspaceKey = null;
+  try {
+    for (const key of [SUPPRESSIONS_STORAGE_KEY, DECISIONS_STORAGE_KEY, RUN_HISTORY_STORAGE_KEY, WORKSPACE_STORAGE_KEY]) window.localStorage.removeItem(key);
+    window.sessionStorage.removeItem(IDEA_STORAGE_KEY);
+  } catch {
+    // Storage is blocked, so nothing was kept there.
+  }
+  Object.assign(state, {
+    report: null, history: [], suppressions: {}, decisions: {}, suppressingIssueId: null, decidingIssueId: null, issueFilter: "action", openIssueId: null,
+    replaced: null, tab: "tests", source: null, sourceSpecText: null, preserveSourceForNextRun: false, analyzedSpecText: null, retry: null,
+  });
+  setAnalyzing(false);
+  els.titleInput.value = "";
+  els.specInput.value = "";
+  els.strictnessSelect.value = "balanced";
+  els.domainSelect.value = "general";
+  setRiskOverlays([]);
+  renderExampleChoice();
+  renderMarks();
+  renderNoResults();
+  renderTabs();
+  els.details.hidden = true;
+  showStatus("Your work is cleared from this browser", "Close this window when you leave, because the Back button can still show what you typed.");
 }
 
 function loadExample() {
@@ -1444,7 +1554,7 @@ function restoreHistoryRun(index) {
   const run = state.history[Number(index)];
   if (!run) return undefined;
   rememberSpec();
-  els.titleInput.value = run.title || "Untitled spec";
+  els.titleInput.value = run.title || "Untitled idea";
   els.specInput.value = run.specText || "";
   els.strictnessSelect.value = run.strictness || "balanced";
   els.domainSelect.value = run.domain || "general";
@@ -1498,7 +1608,7 @@ function undo() {
   focusSpec();
   els.specInput.scrollTop = scrollTop;
   els.specMarks.scrollTop = scrollTop;
-  els.announcer.textContent = "Spec restored.";
+  els.announcer.textContent = "Text restored.";
 }
 
 // On a touch screen, focus would open the keyboard over the page.
@@ -1533,7 +1643,7 @@ function applyIssueFix(issueId) {
   state.openIssueId = issueId;
   onSpecInput();
   selectQuestion(questions[0], issue);
-  toast(questions.length ? "Type your answer over the selected text, then press Analyze." : "Type the answer here, then press Analyze.");
+  toast(questions.length ? "Type your answer over the selected text, then press Check it." : "Type the answer here, then press Check it.");
 }
 
 // New questions go at the end of the Decisions section, which is not always the end of the spec.
@@ -1562,7 +1672,7 @@ function selectQuestion(line, issue) {
   els.specMarks.innerHTML = `${escapeHtml(text.slice(0, start))}<mark>${escapeHtml(text.slice(start, end))}</mark>${escapeHtml(text.slice(end))}\n`;
   revealMark();
   renderMarks();
-  if (els.specForm.getBoundingClientRect().top < 0) {
+  if (els.specForm.getBoundingClientRect().top < coveredByHeader()) {
     els.specForm.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
 }
@@ -1830,7 +1940,7 @@ function reportMarkdown() {
   const tests = report.acceptance_tests
     .map((test) => `- ${test.name}: Given ${test.given}, when ${test.when}, then ${test.then}.`)
     .join("\n");
-  return `# ${report.title}\n\nScore: ${report.score}/100 - ${verdictLabel(report.verdict)}\n\n${report.summary}\n\n## Open Issues\n${issues || "None"}\n\n## Pending Reviews\n${pendingReviews || "None"}\n\n## Requirements Decisions\n${decisions || "None"}\n\n## Accepted Risks\n${acceptedRisks || "None"}\n\n## Acceptance Tests\n${tests || "None"}\n\n## Rewritten Spec\n${report.rewritten_spec}\n`;
+  return `# ${report.title}\n\nScore: ${report.score}/100 - ${verdictLabel(report)}\n\n${[`${issueCountText()}.`, summaryText(report)].filter(Boolean).join(" ")}\n\n## Open Issues\n${issues || "None"}\n\n## Pending Reviews\n${pendingReviews || "None"}\n\n## Requirements Decisions\n${decisions || "None"}\n\n## Accepted Risks\n${acceptedRisks || "None"}\n\n## Acceptance Tests\n${tests || "None"}\n\n## Rewritten Spec\n${report.rewritten_spec}\n`;
 }
 
 function downloadMarkdown() {
@@ -1983,7 +2093,7 @@ function cleanRecords(records, issues, statuses) {
 }
 
 function applySharedControls(payload) {
-  els.titleInput.value = asText(payload.title, 140) || "Untitled spec";
+  els.titleInput.value = asText(payload.title, 140) || "Untitled idea";
   els.specInput.value = asText(payload.spec);
   state.sourceSpecText = els.specInput.value || null;
   els.strictnessSelect.value = oneOf(payload.strictness, Object.keys(strictnessCopy), "balanced");
@@ -2043,6 +2153,24 @@ function loadFromHash() {
   return false;
 }
 
+// Text typed on the landing page. It comes through sessionStorage, never in the address, and is taken out at once.
+function takeIdea() {
+  try {
+    const idea = asText(window.sessionStorage.getItem(IDEA_STORAGE_KEY));
+    window.sessionStorage.removeItem(IDEA_STORAGE_KEY);
+    return idea;
+  } catch {
+    return "";
+  }
+}
+
+function openIdea(idea) {
+  if (!idea.trim()) return false;
+  els.titleInput.value = "";
+  els.specInput.value = idea;
+  return "idea";
+}
+
 // Events
 
 els.specForm.addEventListener("submit", (event) => {
@@ -2059,6 +2187,17 @@ document.body.addEventListener("keydown", (event) => {
 });
 
 els.clearButton.addEventListener("click", clearSpec);
+els.clearWorkButton.addEventListener("click", askToClearWork);
+els.clearWorkDialog.addEventListener("close", () => {
+  if (els.clearWorkDialog.returnValue !== "clear") return;
+  clearWork();
+  bringIntoView(els.specForm, "start");
+  focusSpec();
+});
+// Cleared in another tab: this one must not keep a copy, or save it again.
+window.addEventListener?.("storage", (event) => {
+  if (event.key === WORKSPACE_STORAGE_KEY && event.oldValue && !event.newValue) clearWork();
+});
 els.editorStatus.addEventListener("click", (event) => {
   if (event.target.closest("[data-undo]")) undo();
   if (event.target.closest("[data-retry]")) retry();
@@ -2154,8 +2293,9 @@ themePreference?.addEventListener?.("change", (event) => {
 
 renderExamples();
 wake();
-const loaded = loadFromHash();
+const idea = takeIdea();
+const loaded = loadFromHash() || openIdea(idea);
 // After a reload a browser can put back what the visitor had typed. That is not the sample.
 const isSampleSpec = els.specInput.value === state.examples[0].spec_text;
 if (!loaded && isSampleSpec) showSample();
-else if (loaded !== "analysis") analyze({ recordHistory: loaded === "spec", focusResult: false });
+else if (loaded !== "analysis") analyze({ recordHistory: Boolean(loaded), focusResult: loaded === "idea" });

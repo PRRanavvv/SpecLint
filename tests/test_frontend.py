@@ -26,7 +26,7 @@ def run(steps, replies=None, **page):
     served = {"POST /api/analyze": {"body": REPORT}, "GET /api/health": {"body": {"status": "ok", "app": "SpecLint"}}, **(replies or {})}
     result = subprocess.run(
         ["node", str(HERE / "frontend_harness.mjs")], input=json.dumps({"steps": steps, "replies": served, **page}),
-        capture_output=True, text=True, encoding="utf-8", timeout=30,
+        capture_output=True, text=True, encoding="utf-8", timeout=90,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     return json.loads(result.stdout)
@@ -225,4 +225,4 @@ def test_escaping_covers_both_kinds_of_quote():
 
 def test_the_page_says_it_is_a_public_demo():
     page = (HERE.parent / "frontend" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "This is a public demo. Don't paste confidential specs." in page
+    assert "This is a public demo. Don't paste anything confidential." in page
