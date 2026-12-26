@@ -36,7 +36,9 @@ pip install -r requirements.txt
 python -m uvicorn backend.app.main:app --port 8000 --no-proxy-headers
 ```
 
-On macOS or Linux, activate with `source .venv/bin/activate`. Then open http://127.0.0.1:8000.
+On macOS or Linux, activate with `source .venv/bin/activate`. Then open http://127.0.0.1:8000. The landing page is at `/` and the tool is at `/app`.
+
+The SpecLint results on the landing page are generated. After changing a rule or an example on that page, run `python -m scripts.build_landing`.
 
 To run the tests and the linter, which also need Node 20 or newer:
 
