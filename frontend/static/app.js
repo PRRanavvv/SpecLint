@@ -39,6 +39,7 @@ const state = {
   ownRecords: null,
   waking: false, // the visitor has been told the server is starting
   retry: null, // how to run again what could not be run
+  work: 0, // goes up when the visitor clears their work
 };
 
 const server = { awake: false, waking: null, timer: 0 };
@@ -107,6 +108,8 @@ const els = {
   shareButton: document.querySelector("#shareButton"),
   downloadButton: document.querySelector("#downloadButton"),
   themeToggle: document.querySelector("#themeToggle"),
+  clearWorkButton: document.querySelector("#clearWorkButton"),
+  clearWorkDialog: document.querySelector("#clearWorkDialog"),
   toast: document.querySelector("#toast"),
   announcer: document.querySelector("#announcer"),
 };
@@ -295,7 +298,14 @@ function workspaceKey() {
   return sessionWorkspaceKey;
 }
 
-async function api(path, options = {}) {
+// Once the visitor has cleared their work, nothing may follow from an answer to an older request.
+async function api(path, options) {
+  const { work } = state;
+  const answer = await request(path, options).then((value) => () => value, (error) => () => { throw error; });
+  return work === state.work ? answer() : new Promise(() => {});
+}
+
+async function request(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
   if (/^\/api\/(?:analyze|decisions|suppressions)\b/.test(path)) headers["X-SpecLint-Workspace"] = workspaceKey();
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
@@ -1441,6 +1451,41 @@ function clearSpec() {
   focusSpec();
 }
 
+function askToClearWork() {
+  els.clearWorkDialog.returnValue = "";
+  els.clearWorkDialog.showModal();
+}
+
+// Everything but the theme, for the next person at a shared computer. There is no Undo, because that would keep a copy.
+function clearWork() {
+  leaveSharedView();
+  state.work += 1;
+  state.analysisRequestId += 1;
+  sessionWorkspaceKey = null;
+  try {
+    for (const key of [SUPPRESSIONS_STORAGE_KEY, DECISIONS_STORAGE_KEY, RUN_HISTORY_STORAGE_KEY, WORKSPACE_STORAGE_KEY]) window.localStorage.removeItem(key);
+    window.sessionStorage.removeItem(IDEA_STORAGE_KEY);
+  } catch {
+    // Storage is blocked, so nothing was kept there.
+  }
+  Object.assign(state, {
+    report: null, history: [], suppressions: {}, decisions: {}, suppressingIssueId: null, decidingIssueId: null, issueFilter: "action", openIssueId: null,
+    replaced: null, tab: "tests", source: null, sourceSpecText: null, preserveSourceForNextRun: false, analyzedSpecText: null, retry: null,
+  });
+  setAnalyzing(false);
+  els.titleInput.value = "";
+  els.specInput.value = "";
+  els.strictnessSelect.value = "balanced";
+  els.domainSelect.value = "general";
+  setRiskOverlays([]);
+  renderExampleChoice();
+  renderMarks();
+  renderNoResults();
+  renderTabs();
+  els.details.hidden = true;
+  showStatus("Your work is cleared from this browser", "Close this window when you leave, because the Back button can still show what you typed.");
+}
+
 function loadExample() {
   const example = state.examples[Number(els.exampleSelect.value)];
   if (!els.exampleSelect.value || !example) return undefined;
@@ -2089,6 +2134,17 @@ document.body.addEventListener("keydown", (event) => {
 });
 
 els.clearButton.addEventListener("click", clearSpec);
+els.clearWorkButton.addEventListener("click", askToClearWork);
+els.clearWorkDialog.addEventListener("close", () => {
+  if (els.clearWorkDialog.returnValue !== "clear") return;
+  clearWork();
+  bringIntoView(els.specForm, "start");
+  focusSpec();
+});
+// Cleared in another tab: this one must not keep a copy, or save it again.
+window.addEventListener?.("storage", (event) => {
+  if (event.key === WORKSPACE_STORAGE_KEY && event.oldValue && !event.newValue) clearWork();
+});
 els.editorStatus.addEventListener("click", (event) => {
   if (event.target.closest("[data-undo]")) undo();
   if (event.target.closest("[data-retry]")) retry();

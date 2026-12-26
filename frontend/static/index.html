@@ -190,6 +190,27 @@
       </section>
     </main>
 
+    <footer class="wrap">
+      <div class="foot">
+        <span>SpecLint is made by Pranav Rana, a final-year student. It works by rules, not AI.</span>
+        <button id="clearWorkButton" class="link" type="button" aria-haspopup="dialog">Clear my work from this browser</button>
+        <a href="/#limits">Known limits</a>
+        <a href="https://github.com/PRRanavvv/SpecLint/blob/main/LICENSE">MIT license</a>
+      </div>
+    </footer>
+
+    <dialog id="clearWorkDialog" class="dialog" aria-labelledby="clearWorkTitle">
+      <form method="dialog">
+        <h2 id="clearWorkTitle">Clear my work from this browser?</h2>
+        <p>This removes your text, your history, and the decisions and risks you saved. You can't undo it.</p>
+        <p>Decisions you saved are also on our server. They're deleted 30 days after their last change, and can't be opened again once this is cleared.</p>
+        <div class="actions">
+          <button class="btn" value="">Keep it</button>
+          <button class="btn btn-main" value="clear">Clear my work</button>
+        </div>
+      </form>
+    </dialog>
+
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="announcer" class="hidden-label" role="status" aria-live="polite"></div>
     <script src="/static/config.js"></script>

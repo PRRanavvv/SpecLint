@@ -514,3 +514,46 @@ def test_an_issue_asks_for_its_decision_in_one_row():
     body = shown(rows(run(START + LIST)["html"])[0])[1]
     assert re.findall(r"<dt>(.*?)</dt>", body) == ["Why", "To decide"]
     assert body.count("Fix") == 2  # the button and its label
+
+
+# Clearing everything on a shared computer
+
+WORK = ("speclint-suppressions", "speclint-decisions", "speclint-run-history", "speclint-workspace")
+STORED = "out.stored = [...stored.keys(), ...handedOver.keys()];"
+SAVED = "stored.set('speclint-stone-theme', 'dark'); state.decisions[state.report.issues[0].id] = { status: 'decided', decisionNote: 'Yes', owner: 'Sam' }; storeDecisions(); storeSuppressions();"
+
+
+def test_clearing_my_work_asks_first():
+    dialog = re.search(r'<dialog id="clearWorkDialog"[^>]*aria-labelledby="(\w+)".*?</dialog>', PAGE, re.S)
+    assert f'<h2 id="{dialog.group(1)}">Clear my work from this browser?</h2>' in dialog.group(0)
+    assert buttons(dialog.group(0).replace("Clear my work<", "Clear<").replace("Keep it<", "Keep<")) == ["Keep", "Clear"]
+    assert "30 days" in dialog.group(0) and "can't undo" in dialog.group(0)
+    out = run(START + SAVED + "els.clearWorkDialog.showModal = () => { out.asked = true; }; askToClearWork(); out.text = els.specInput.value;" + STORED)
+    assert out["asked"] and out["text"] == SPEC and set(WORK) <= set(out["stored"])
+
+
+def test_clearing_my_work_leaves_only_the_theme():
+    out = run(START + SAVED + "els.strictnessSelect.value = 'ruthless'; clearWork(); out.left = [els.titleInput.value, els.specInput.value, els.strictnessSelect.value, state.report, state.history.length, Object.keys(state.decisions).length, state.replaced]; undo(); out.after = els.specInput.value; out.history = els.historyList.innerHTML; out.status = els.editorStatus.innerHTML;" + STORED)
+    assert out["stored"] == ["speclint-stone-theme"]
+    assert out["left"] == ["", "", "balanced", None, 0, 0, None] and out["after"] == ""
+    assert "Worksheets" not in out["history"] and "data-undo" not in out["status"]
+
+
+def test_the_next_visitor_gets_a_new_workspace_key():
+    out = run(START + "out.first = workspaceKey(); clearWork(); out.second = workspaceKey();")
+    assert out["first"] != out["second"]
+
+
+@pytest.mark.parametrize("work", [
+    "els.specInput.value = 'Tutors can delete any worksheet.'; analyze();",
+    "saveDecision(state.report.issues[0].id, { owner: 'Sam', decisionNote: 'Yes' });",
+    "saveSuppression(state.report.issues[0].id, { owner: 'Sam', reason: 'Fine', expiresAt: '2999-01-01' });",
+])
+def test_an_answer_on_its_way_does_not_bring_cleared_work_back(work):
+    replies = {f"POST /api/{kind}": {"body": record(kind)} for kind in ("decisions", "suppressions")}
+    out = run(START + work + "clearWork(); await tick(50); await tick(50); out.report = state.report; out.count = state.history.length + Object.keys(state.decisions).length + Object.keys(state.suppressions).length;" + STORED, replies)
+    assert out == {"report": None, "count": 0, "stored": []}
+
+
+def test_clearing_works_where_storage_is_blocked():
+    assert run(START + "clearWork(); out.text = els.specInput.value; out.report = state.report;", blocked=True) == {"text": "", "report": None}
