@@ -202,7 +202,7 @@ def test_each_requirement_links_to_its_own_tests():
     report = analyze_spec("Clinic", "Patients can book an appointment. Doctors can cancel an appointment. The page should be easy to use.")
     booked, cancelled, vague = report.traceability
     assert booked.tests and cancelled.tests and not set(booked.tests) & set(cancelled.tests)
-    assert vague.tests == [] and vague.open_questions
+    assert vague.tests == [] and vague.issues
 
 
 def test_every_test_id_is_unique_and_every_link_resolves():

@@ -21,7 +21,7 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/static/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/static/styles.css?v=first-screen-5" />
+    <link rel="stylesheet" href="/static/styles.css?v=tabs-1" />
   </head>
   <body>
     <a class="skip" href="#results">Skip to results</a>
@@ -131,43 +131,55 @@
         </section>
       </div>
 
-      <div id="details" class="after" hidden>
-        <div class="after-actions">
-          <button id="shareButton" class="btn" type="button">Copy share link</button>
-          <button id="downloadButton" class="btn" type="button">Download report</button>
+      <section id="details" class="details" aria-label="Tests, rewrite, traceability and history" hidden>
+        <div class="tab-row">
+          <div id="tabs" class="tabs" role="tablist" aria-label="More about this spec">
+            <button class="tab" type="button" role="tab" id="tab-tests" aria-controls="panel-tests" aria-selected="true"><span class="wide">Acceptance tests</span><span class="narrow">Tests</span></button>
+            <button class="tab" type="button" role="tab" id="tab-rewrite" aria-controls="panel-rewrite" aria-selected="false" tabindex="-1">Rewrite</button>
+            <button class="tab" type="button" role="tab" id="tab-trace" aria-controls="panel-trace" aria-selected="false" tabindex="-1">Traceability</button>
+            <button class="tab" type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">History</button>
+          </div>
+          <div class="tab-actions">
+            <button id="shareButton" class="btn" type="button" title="Copy a read-only link to this report">Share</button>
+            <button id="downloadButton" class="btn" type="button" title="Save this report as Markdown">Download</button>
+          </div>
         </div>
-        <section id="tests" aria-labelledby="testsHeading">
-          <h2 id="testsHeading">Acceptance tests</h2>
-          <div id="testsList"></div>
-        </section>
-        <section aria-labelledby="rewriteHeading">
-          <h2 id="rewriteHeading">Rewritten spec</h2>
-          <div class="after-actions">
-            <button id="formattedButton" class="btn" type="button">Formatted</button>
-            <button id="diffButton" class="btn" type="button">Changes</button>
-            <button id="useRewriteButton" class="btn" type="button">Use this version</button>
-            <button id="copyRewriteButton" class="btn" type="button">Copy</button>
+        <div id="panel-tests" class="panel" role="tabpanel" aria-labelledby="tab-tests" tabindex="0">
+          <div class="panel-head">
+            <p id="testsNote"></p>
+            <button id="copyTestsButton" class="btn" type="button">Copy all</button>
+          </div>
+          <ul id="testsList"></ul>
+        </div>
+        <div id="panel-rewrite" class="panel" role="tabpanel" aria-labelledby="tab-rewrite" tabindex="0" hidden>
+          <div class="panel-head">
+            <p id="rewriteNote"></p>
+            <div id="rewriteTools" class="tools">
+              <div class="switch" role="group" aria-label="View">
+                <button id="formattedButton" class="btn" type="button" aria-pressed="true">Full text</button>
+                <button id="diffButton" class="btn" type="button" aria-pressed="false">Changes</button>
+              </div>
+              <button id="copyRewriteButton" class="btn" type="button">Copy</button>
+              <button id="useRewriteButton" class="btn btn-main" type="button">Use this version</button>
+            </div>
           </div>
           <div id="rewriteBox"></div>
-        </section>
-        <section aria-labelledby="readingHeading">
-          <h2 id="readingHeading">Entities, actions, rules</h2>
-          <dl id="intentGrid"></dl>
-        </section>
-        <section aria-labelledby="traceHeading">
-          <h2 id="traceHeading">Requirements to tests</h2>
+        </div>
+        <div id="panel-trace" class="panel" role="tabpanel" aria-labelledby="tab-trace" tabindex="0" hidden>
+          <h2>How SpecLint read this spec</h2>
+          <dl id="intentGrid" class="reading"></dl>
+          <h2>From each sentence to its tests</h2>
           <div id="traceList"></div>
-        </section>
-      </div>
-      <section id="history" class="after" aria-labelledby="historyHeading">
-        <h2 id="historyHeading">Your recent runs</h2>
-        <div id="historyList"></div>
+        </div>
+        <div id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+          <ul id="historyList"></ul>
+        </div>
       </section>
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="announcer" class="hidden-label" role="status" aria-live="polite"></div>
     <script src="/static/config.js"></script>
-    <script src="/static/app.js?v=first-screen-5" type="module"></script>
+    <script src="/static/app.js?v=tabs-1" type="module"></script>
   </body>
 </html>

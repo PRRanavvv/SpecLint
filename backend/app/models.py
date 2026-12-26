@@ -152,7 +152,7 @@ class AcceptanceTest(BaseModel):
 class TraceItem(BaseModel):
     requirement: str
     tests: list[str] = Field(default_factory=list)
-    open_questions: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)  # issue ids
 
 
 class SpecAnalysisResponse(BaseModel):

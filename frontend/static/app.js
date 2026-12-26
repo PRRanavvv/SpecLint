@@ -22,7 +22,9 @@ const state = {
   issueFilter: "action",
   openIssueId: null, // the one issue that is open; its sentence is marked in the spec
   cleared: null, // what Clear removed, until the next edit or analysis
+  tab: "tests",
   rewriteView: "formatted",
+  source: null, // a sentence a tab pointed at; marked instead of the open issue's
   sourceSpecText: null,
   preserveSourceForNextRun: false,
   analyzedSpecText: null,
@@ -36,6 +38,8 @@ const strictnessCopy = {
   balanced: "Balanced uses the full penalties.",
   ruthless: "Ruthless adds a fifth to every penalty, and also flags a spec that has no firm rule in it.",
 };
+
+const TABS = ["tests", "rewrite", "trace", "history"];
 
 const els = {
   titleInput: document.querySelector("#titleInput"),
@@ -79,7 +83,11 @@ const els = {
   testsList: document.querySelector("#testsList"),
   rewriteBox: document.querySelector("#rewriteBox"),
   traceList: document.querySelector("#traceList"),
-  history: document.querySelector("#history"),
+  tabs: document.querySelector("#tabs"),
+  testsNote: document.querySelector("#testsNote"),
+  copyTestsButton: document.querySelector("#copyTestsButton"),
+  rewriteNote: document.querySelector("#rewriteNote"),
+  rewriteTools: document.querySelector("#rewriteTools"),
   historyList: document.querySelector("#historyList"),
   formattedButton: document.querySelector("#formattedButton"),
   diffButton: document.querySelector("#diffButton"),
@@ -576,6 +584,7 @@ async function analyze({ recordHistory = true, focusResult = true } = {}) {
     state.report = report;
     if (recordHistory) addHistory(report, specText);
     state.analyzedSpecText = specText;
+    state.source = null;
     state.decidingIssueId = null;
     state.suppressingIssueId = null;
     openWorstIssue();
@@ -603,6 +612,7 @@ function onSettingChange() {
 function onSpecInput() {
   if (state.report) hideStatus();
   forgetCleared();
+  state.source = null;
   renderStale();
   renderMarks();
   renderExampleChoice();
@@ -657,11 +667,11 @@ function addHistory(report, specText) {
 function renderMarks() {
   const text = els.specInput.value;
   const issue = [...(state.report?.issues || []), ...(state.report?.worth_checking || [])].find((item) => item.id === state.openIssueId);
-  const spans = issue ? sentenceSpans(text, issue.evidence_quotes || []) : [];
+  const spans = state.source ? sentenceSpans(text, [state.source]) : issue ? sentenceSpans(text, issue.evidence_quotes || []) : [];
   let html = "";
   let from = 0;
   for (const [start, end] of spans) {
-    html += `${escapeHtml(text.slice(from, start))}<mark class="${escapeHtml(issue.severity)}">${escapeHtml(text.slice(start, end))}</mark>`;
+    html += `${escapeHtml(text.slice(from, start))}<mark class="${state.source ? "source" : escapeHtml(issue.severity)}">${escapeHtml(text.slice(start, end))}</mark>`;
     from = end;
   }
   els.specMarks.innerHTML = `${html}${escapeHtml(text.slice(from))}\n`;
@@ -702,7 +712,6 @@ function renderReport() {
   if (!report) return;
   els.noResults.hidden = true;
   els.report.hidden = false;
-  els.details.hidden = false;
   els.scoreValue.textContent = String(report.score);
   els.verdictText.textContent = verdictLabel(report.verdict);
   els.summaryText.textContent = summaryText(report);
@@ -714,11 +723,7 @@ function renderReport() {
   renderStale();
   renderMarks();
   revealMark();
-  renderIntent(report.intent);
-  renderTests(report.acceptance_tests);
-  renderTrace(report.traceability);
-  renderRewrite();
-  renderHistory();
+  renderTabs();
   releasePlace();
 }
 
@@ -748,7 +753,6 @@ function renderSettled(issues) {
 
 function renderNoResults() {
   els.report.hidden = true;
-  els.details.hidden = true;
   els.noResults.hidden = false;
   els.noResults.innerHTML = `
     <h2>No results yet</h2>
@@ -949,14 +953,28 @@ function suppressionForm(issue) {
 function toggleIssue(button) {
   const id = button.dataset.toggle;
   const last = state.openIssueId;
-  const { top } = button.getBoundingClientRect();
   state.openIssueId = last === id ? null : id;
-  if (last) showIssue(last, false);
-  if (state.openIssueId) showIssue(id, true);
-  // Closing a row above would pull this one away from the pointer.
-  window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: "instant" });
+  state.source = null;
+  slide([...document.querySelectorAll(".issue"), els.worthChecking], () => {
+    const { top } = button.getBoundingClientRect();
+    if (last) showIssue(last, false);
+    if (state.openIssueId) showIssue(id, true);
+    // Closing a row above would pull this one away from the pointer, so scroll by as much.
+    window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: "instant" });
+  });
   renderMarks();
   revealMark();
+}
+
+// At the top of the page there is nothing left to scroll, so whatever still moves slides there instead of jumping.
+function slide(rows, change) {
+  const before = rows.map((row) => row.getBoundingClientRect().top);
+  change();
+  rows.forEach((row, index) => {
+    const moved = before[index] - row.getBoundingClientRect().top;
+    if (Math.abs(moved) < 1 || prefersReducedMotion()) return;
+    row.animate?.([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+  });
 }
 
 function showIssue(id, open) {
@@ -971,7 +989,234 @@ function focusAction(action, issueId) {
   els.issuesList.querySelector(`[data-action="${action}"][data-issue-id="${issueId}"]`)?.focus();
 }
 
-// Below the first screen
+// The tabs under the results
+
+const MOST_TESTS = 60; // the server lists no more than this
+const ANALYZE_FIRST = (what) => `Analyze a spec to see ${what}.`;
+
+function renderTabs() {
+  const { report } = state;
+  if (report || state.history.length) els.details.hidden = false;
+  for (const element of [els.shareButton, els.downloadButton, els.rewriteTools]) element.hidden = !report;
+  document.querySelector("#tab-history").hidden = state.sharedReadOnly;
+  if (state.sharedReadOnly && state.tab === "history") state.tab = "tests";
+  showTab();
+  renderTests(report);
+  renderRewrite();
+  renderIntent(report?.intent);
+  renderTrace(report);
+  renderHistory();
+}
+
+function showTab() {
+  for (const name of TABS) {
+    const tab = document.querySelector(`#tab-${name}`);
+    tab.setAttribute("aria-selected", String(name === state.tab));
+    tab.tabIndex = name === state.tab ? 0 : -1;
+    document.querySelector(`#panel-${name}`).hidden = name !== state.tab;
+  }
+}
+
+function selectTab(name) {
+  // A shorter tab must not make the page jump, so keep the room below the tab row.
+  els.details.style.minHeight = `${Math.floor(window.innerHeight - els.details.getBoundingClientRect().top)}px`;
+  state.tab = name;
+  showTab();
+  // With the tab row near the bottom of the window, the new tab would open out of sight.
+  if (els.details.getBoundingClientRect().top > window.innerHeight * 0.6) bringIntoView(els.details, "start");
+}
+
+function onTabKey(event) {
+  const shown = TABS.filter((name) => !document.querySelector(`#tab-${name}`).hidden);
+  const at = shown.indexOf(state.tab);
+  const next = { ArrowRight: at + 1, ArrowLeft: at - 1 + shown.length, Home: 0, End: shown.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  selectTab(shown[next % shown.length]);
+  document.querySelector(`#tab-${state.tab}`).focus();
+}
+
+function onDetailsClick(event) {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { source, copyTest, showIssue: issueId, showTest, run } = button.dataset;
+  if (source) showSource(source);
+  if (copyTest) copyTests([state.report.acceptance_tests[Number(copyTest)]]);
+  if (issueId) openIssueFromTab(issueId);
+  if (showTest) openTest(showTest);
+  if (run) restoreHistoryRun(run);
+}
+
+function bringIntoView(element, block = "center") {
+  element?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block });
+}
+
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast("This browser blocked copying. Select the text and copy it instead.");
+  }
+}
+
+// Acceptance tests
+
+// "R2: The owner must confirm." The number is only for the exported report.
+const sentenceOf = (item) => item.requirement.replace(/^R\d+: /, "");
+
+function renderTests(report) {
+  const tests = report?.acceptance_tests || [];
+  const suggested = tests.filter((test) => test.covers_issue_ids.length).length;
+  els.copyTestsButton.hidden = !tests.length;
+  els.testsNote.textContent = tests.length
+    ? `${tests.length < MOST_TESTS ? `${plural(tests.length, "test")}.` : `The first ${MOST_TESTS} tests. A shorter spec shows all of them.`}${suggested ? ` ${suggested} ${suggested === 1 ? "is a suggestion" : "are suggestions"} for gaps in the spec, so check ${suggested === 1 ? "it matches" : "they match"} what you decide.` : ""}`
+    : report ? "No tests. The spec needs a sentence that says who does what." : ANALYZE_FIRST("its acceptance tests");
+  els.testsList.innerHTML = tests.map((test, index) => testMarkup(test, index, report)).join("");
+}
+
+function testMarkup(test, index, report) {
+  const from = report.traceability.find((item) => item.tests.includes(test.id));
+  const gaps = report.issues.filter((issue) => test.covers_issue_ids.includes(issue.id));
+  return `
+    <li class="test" id="${escapeHtml(test.id)}">
+      <div>
+        <h3>${escapeHtml(test.name)}</h3>
+        ${from ? sourceLink(sentenceOf(from)) : ""}
+        ${gaps.map((issue) => `<p>Suggested for: ${issueLink(issue)}</p>`).join("")}
+      </div>
+      <dl>${["given", "when", "then"].map((step) => `<dt>${sentenceCase(step)}</dt><dd>${escapeHtml(test[step])}</dd>`).join("")}</dl>
+      <button class="btn" type="button" data-copy-test="${index}" aria-label="Copy: ${escapeHtml(test.name)}">Copy</button>
+    </li>
+  `;
+}
+
+const sourceLink = (sentence) =>
+  `<button class="link" type="button" data-source="${escapeHtml(sentence)}" title="Show in the spec">&ldquo;${escapeHtml(sentence)}&rdquo;</button>`;
+const issueLink = (issue) => `<button class="link" type="button" data-show-issue="${escapeHtml(issue.id)}">${escapeHtml(issue.title)}</button>`;
+
+function copyTests(tests) {
+  const text = tests.map((test) => `Scenario: ${test.name}\n  Given ${test.given}\n  When ${test.when}\n  Then ${test.then}`).join("\n\n");
+  return copyText(text, tests.length === 1 ? "Test copied." : `${tests.length} tests copied.`);
+}
+
+// Marks the sentence in the editor and goes there.
+function showSource(sentence) {
+  if (!sentenceSpans(els.specInput.value, [sentence]).length) {
+    toast("That sentence has changed since this run.");
+    return;
+  }
+  state.source = sentence;
+  renderMarks();
+  revealMark();
+  bringIntoView(els.specForm, "start");
+  if (!window.matchMedia?.("(pointer: coarse)").matches) els.specInput.focus({ preventScroll: true });
+}
+
+function openIssueFromTab(id) {
+  if (!rowsShown(state.issueFilter).some(({ issue }) => issue.id === id)) state.issueFilter = "all";
+  state.openIssueId = id;
+  state.source = null;
+  renderIssues();
+  renderMarks();
+  revealMark();
+  const row = document.querySelector(`[data-toggle="${id}"]`);
+  row?.focus({ preventScroll: true });
+  bringIntoView(row);
+}
+
+function openTest(id) {
+  selectTab("tests");
+  const test = document.querySelector(`[id="${id}"]`);
+  if (!test) return;
+  test.tabIndex = -1;
+  test.addEventListener("blur", () => test.removeAttribute("tabindex"), { once: true });
+  test.focus({ preventScroll: true });
+  bringIntoView(test);
+}
+
+// Rewrite
+
+function renderRewrite() {
+  const rewrite = state.report?.rewritten_spec || "";
+  const before = state.analyzedSpecText || "";
+  const same = rewrite.trim() === before.trim();
+  const questions = count(rewrite.match(/\[Decide: /g));
+  els.rewriteNote.textContent = !rewrite
+    ? ANALYZE_FIRST("it as one requirement per line")
+    : same
+      ? `This is already the version in the editor.${questions ? ` ${plural(questions, "open question")} left to answer.` : ""}`
+      : questions
+        ? `${plural(questions, "open question")} for you to answer. SpecLint never fills in an answer.`
+        : "The same requirements, one per line.";
+  els.useRewriteButton.hidden = same;
+  const showDiff = state.rewriteView === "diff";
+  els.formattedButton.setAttribute("aria-pressed", String(!showDiff));
+  els.diffButton.setAttribute("aria-pressed", String(showDiff));
+  els.rewriteBox.innerHTML = showDiff ? renderChanges(before, rewrite) : renderMarkdown(rewrite);
+}
+
+const withQuestions = (text) => escapeHtml(text).replace(/\[Decide: [^\]]*\]/g, (question) => `<mark class="ask">${question}</mark>`);
+
+function renderMarkdown(markdown) {
+  let html = "";
+  let inList = false;
+  for (const line of markdown.split("\n").filter((item) => item.trim())) {
+    const item = line.startsWith("- ");
+    if (item !== inList) html += item ? "<ul>" : "</ul>";
+    inList = item;
+    const heading = line.match(/^(#{1,6}) (.*)$/);
+    if (item) html += `<li>${withQuestions(line.slice(2))}</li>`;
+    else if (heading) html += heading[1].length === 1 ? `<h2>${escapeHtml(heading[2])}</h2>` : `<h3>${escapeHtml(heading[2])}</h3>`;
+    else html += `<p>${withQuestions(line)}</p>`;
+  }
+  return html + (inList ? "</ul>" : "");
+}
+
+// The rewrite puts each sentence on its own line, so compare sentences, not lines.
+function sentencesIn(text) {
+  return text
+    .split("\n")
+    .flatMap((line) => line.replace(/^\s*(?:#+|[-*]|\d+[.)])\s+/, "").replace(/([.!?])\s+/g, "$1\n").split("\n"))
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+}
+
+function renderChanges(before, after) {
+  const names = { same: "", added: "Added", removed: "Removed" };
+  const rows = compare(sentencesIn(before), sentencesIn(after));
+  return `<ul class="changes">${rows.map(([kind, sentence]) => `<li class="${kind}"><b>${names[kind]}</b><span>${withQuestions(sentence)}</span></li>`).join("")}</ul>`;
+}
+
+// The longest common run of sentences stays; the rest was added or removed.
+function compare(before, after) {
+  const key = (sentence) => sentence.replace(/[.:]+$/, "");
+  const [one, two] = [before.map(key), after.map(key)];
+  const longest = Array.from({ length: one.length + 1 }, () => new Uint16Array(two.length + 1));
+  for (let i = one.length - 1; i >= 0; i -= 1) {
+    for (let j = two.length - 1; j >= 0; j -= 1) {
+      longest[i][j] = one[i] === two[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+    }
+  }
+  const rows = [];
+  let [i, j] = [0, 0];
+  while (i < one.length || j < two.length) {
+    if (i < one.length && j < two.length && one[i] === two[j]) {
+      rows.push(["same", after[j]]);
+      i += 1;
+      j += 1;
+    } else if (j === two.length || (i < one.length && longest[i + 1][j] >= longest[i][j + 1])) {
+      rows.push(["removed", before[i]]);
+      i += 1;
+    } else {
+      rows.push(["added", after[j]]);
+      j += 1;
+    }
+  }
+  return rows;
+}
+
+// Traceability
 
 function renderCategoryGuide(categories = []) {
   els.categoryGuide.innerHTML = categories
@@ -981,120 +1226,78 @@ function renderCategoryGuide(categories = []) {
 
 function renderIntent(intent) {
   const groups = [
-    ["Who", intent.actors],
-    ["Objects", intent.entities],
-    ["Actions", intent.actions],
-    ["States", intent.states],
-    ["Rules", intent.explicit_rules],
+    ["Who", intent?.actors],
+    ["Things", intent?.entities],
+    ["Actions", intent?.actions],
+    ["States", intent?.states],
+    ["Firm rules", intent?.explicit_rules],
   ];
   els.intentGrid.innerHTML = groups
-    .map(([name, values]) => `<dt>${name}</dt><dd>${escapeHtml(values?.join(", ") || "None found")}</dd>`)
-    .join("");
-}
-
-function renderTests(tests) {
-  els.testsList.innerHTML =
-    tests
-      .map(
-        (test) => `
-          <article>
-            <h3>${escapeHtml(test.name)}</h3>
-            <p>Given ${escapeHtml(test.given)}, when ${escapeHtml(test.when)}, then ${escapeHtml(test.then)}.</p>
-          </article>
-        `,
-      )
-      .join("") || "<p>No tests for this spec.</p>";
-}
-
-function renderTrace(items) {
-  els.traceList.innerHTML =
-    items
-      .map(
-        (item) => `
-          <article>
-            <h3>${escapeHtml(item.requirement)}</h3>
-            <p>${plural(count(item.tests), "test")}. Open questions: ${escapeHtml(item.open_questions.join(" ") || "none")}</p>
-          </article>
-        `,
-      )
-      .join("") || "<p>No requirements found.</p>";
-}
-
-function renderRewrite() {
-  const { rewritten_spec: rewrite } = state.report;
-  const showDiff = state.rewriteView === "diff";
-  els.formattedButton.setAttribute("aria-pressed", String(!showDiff));
-  els.diffButton.setAttribute("aria-pressed", String(showDiff));
-  els.rewriteBox.innerHTML = showDiff ? renderDiff(state.analyzedSpecText || els.specInput.value, rewrite) : renderMarkdown(rewrite);
-}
-
-function renderMarkdown(markdown) {
-  const lines = markdown.split("\n");
-  let html = "";
-  let inList = false;
-  for (const line of lines) {
-    const heading = line.match(/^(#{1,6}) (.*)$/);
-    if (heading) {
-      if (inList) {
-        html += "</ul>";
-        inList = false;
-      }
-      const tag = heading[1].length === 1 ? "h3" : "h4";
-      html += `<${tag}>${escapeHtml(heading[2])}</${tag}>`;
-    } else if (line.startsWith("- ")) {
-      if (!inList) {
-        html += "<ul>";
-        inList = true;
-      }
-      html += `<li>${escapeHtml(line.slice(2))}</li>`;
-    } else if (line.trim()) {
-      if (inList) {
-        html += "</ul>";
-        inList = false;
-      }
-      html += `<p>${escapeHtml(line)}</p>`;
-    }
-  }
-  if (inList) html += "</ul>";
-  return html;
-}
-
-function renderDiff(original, rewritten) {
-  const originalLines = original.split("\n").map((line) => line.trim()).filter(Boolean);
-  const rewrittenLines = rewritten.split("\n").map((line) => line.trim()).filter(Boolean);
-  const originalSet = new Set(originalLines);
-  const rewrittenSet = new Set(rewrittenLines);
-  const removed = originalLines
-    .filter((line) => !rewrittenSet.has(line))
-    .map((line) => `<div class="diff-line removed">- ${escapeHtml(line)}</div>`)
-    .join("");
-  const added = rewrittenLines
-    .filter((line) => !originalSet.has(line))
-    .map((line) => `<div class="diff-line added">+ ${escapeHtml(line)}</div>`)
-    .join("");
-  return removed + added || `<div class="empty-state">No text changes detected.</div>`;
-}
-
-function renderHistory() {
-  els.history.hidden = !state.history.length;
-  els.historyList.innerHTML = state.history
-    .map((run, index) => {
-      const delta = Number(run.delta) || 0;
-      return `
-        <button class="history-item" type="button" data-index="${index}">
-          <strong>${escapeHtml(run.title || "Untitled spec")}</strong>
-          <span>${escapeHtml(run.score ?? "?")} of 100${delta ? ` (${delta > 0 ? "+" : ""}${delta})` : ""}</span>
-          <span>${plural(Number(run.issueCount) || 0, "open issue")}</span>
-          <span>${escapeHtml(run.at || "")}</span>
-        </button>
-      `;
+    .map(([name, values]) => {
+      const found = values?.length ? values.map((value) => `<span>${escapeHtml(value)}</span>`).join(name === "Firm rules" ? "" : ", ") : `<span class="nothing">None found</span>`;
+      return `<dt>${name}</dt><dd${name === "Firm rules" ? ` class="lines"` : ""}>${found}</dd>`;
     })
     .join("");
 }
 
+function renderTrace(report) {
+  if (!report) {
+    els.traceList.innerHTML = `<p class="nothing">${ANALYZE_FIRST("which sentence led to which test")}</p>`;
+    return;
+  }
+  const settled = new Set([...decisionRecords(report.issues), ...acceptedRiskRecords(report.issues)].map(({ issue }) => issue.id));
+  const issueMark = (id) => {
+    const issue = report.issues.find((item) => item.id === id);
+    return issue && `<li><span class="severity ${escapeHtml(issue.severity)}">${escapeHtml(sentenceCase(issue.severity))}</span> <span>${issueLink(issue)}${settled.has(id) ? " (settled)" : ""}</span></li>`;
+  };
+  const testMark = (id) => {
+    const test = report.acceptance_tests.find((item) => item.id === id);
+    return test && `<li><button class="link" type="button" data-show-test="${escapeHtml(id)}">${escapeHtml(test.name)}</button></li>`;
+  };
+  const cell = (name, marks) => {
+    const found = marks.filter(Boolean);
+    return `<td><span class="cell-name">${name}</span>${found.length ? `<ul>${found.join("")}</ul>` : `<span class="nothing">None</span>`}</td>`;
+  };
+  els.traceList.innerHTML = `
+    <table>
+      <thead><tr><th scope="col">Sentence</th><th scope="col">Issues</th><th scope="col">Tests</th></tr></thead>
+      <tbody>${report.traceability
+        .map((item) => `<tr><th scope="row">${sourceLink(sentenceOf(item))}</th>${cell("Issues", item.issues.map(issueMark))}${cell("Tests", item.tests.map(testMark))}</tr>`)
+        .join("")}</tbody>
+    </table>
+  `;
+}
+
+// History
+
+function renderHistory() {
+  els.historyList.innerHTML =
+    state.history
+      .map(
+        (run, index) => `
+          <li>
+            <button class="run" type="button" data-run="${index}">
+              <span class="run-score">${escapeHtml(run.score ?? "?")}<span class="hidden-label"> out of 100</span></span>
+              <b>${escapeHtml(run.title || "Untitled spec")}</b>
+              <span class="run-time">${escapeHtml(runTime(run))}</span>
+              <span class="run-restore">Restore</span>
+            </button>
+          </li>
+        `,
+      )
+      .join("") || `<li class="none">Nothing here yet. Specs you analyze are kept in this browser, so you can come back to them.</li>`;
+}
+
+function runTime(run) {
+  const date = new Date(run.updatedAt);
+  if (Number.isNaN(date.getTime())) return run.at || "";
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return date.toDateString() === new Date().toDateString() ? `Today, ${time}` : `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`;
+}
+
 function restoreHistoryRun(index) {
   const run = state.history[Number(index)];
-  if (!run) return;
+  if (!run) return undefined;
   els.titleInput.value = run.title || "Untitled spec";
   els.specInput.value = run.specText || "";
   els.strictnessSelect.value = run.strictness || "balanced";
@@ -1102,7 +1305,7 @@ function restoreHistoryRun(index) {
   setRiskOverlays(run.riskOverlays || []);
   state.sourceSpecText = run.specText || null;
   state.preserveSourceForNextRun = false;
-  analyze({ recordHistory: false });
+  return analyze({ recordHistory: false });
 }
 
 // Clear, and taking it back
@@ -1134,6 +1337,7 @@ function clearSpec() {
     renderExampleChoice();
     renderMarks();
     renderNoResults();
+    renderTabs();
     showStatus("Spec cleared.");
   }
   focusSpec();
@@ -1155,8 +1359,8 @@ function undoClear() {
   if (state.report) {
     els.noResults.hidden = true;
     els.report.hidden = false;
-    els.details.hidden = false;
   }
+  renderTabs();
   releasePlace();
   renderStale();
   renderMarks();
@@ -1632,13 +1836,13 @@ function cleanReport(report) {
     intent: Object.fromEntries(["actors", "entities", "actions", "states", "explicit_rules"].map((name) => [name, asTexts(intent[name])])),
     category_docs: asObjects(report.category_docs).map((item) => pickTexts(item, ["label", "checks_for"])),
     acceptance_tests: asObjects(report.acceptance_tests).map((test) => ({
-      ...pickTexts(test, ["name", "given", "when", "then"]),
+      ...pickTexts(test, ["id", "name", "given", "when", "then"]),
       covers_issue_ids: asTexts(test.covers_issue_ids),
     })),
     traceability: asObjects(report.traceability).map((item) => ({
       requirement: asText(item.requirement),
       tests: asTexts(item.tests),
-      open_questions: asTexts(item.open_questions),
+      issues: asTexts(item.issues),
     })),
   };
 }
@@ -1796,6 +2000,14 @@ els.issuesList.addEventListener("submit", (event) => {
   save(form.dataset.issueId, form).catch((error) => toast(error.message));
 });
 
+els.tabs.addEventListener("click", (event) => {
+  const tab = event.target.closest("[role='tab']");
+  if (tab) selectTab(tab.id.slice("tab-".length));
+});
+els.tabs.addEventListener("keydown", onTabKey);
+els.details.addEventListener("click", onDetailsClick);
+els.copyTestsButton.addEventListener("click", () => copyTests(state.report.acceptance_tests));
+
 els.formattedButton.addEventListener("click", () => {
   state.rewriteView = "formatted";
   renderRewrite();
@@ -1808,28 +2020,16 @@ els.diffButton.addEventListener("click", () => {
 
 els.useRewriteButton.addEventListener("click", () => useRewrite({ rerun: true }));
 
-els.copyRewriteButton.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(state.report.rewritten_spec);
-    toast("Rewritten spec copied.");
-  } catch {
-    toast("This browser blocked copying. Select the text and copy it instead.");
-  }
-});
+els.copyRewriteButton.addEventListener("click", () => copyText(state.report.rewritten_spec, "Rewrite copied."));
 
 els.downloadButton.addEventListener("click", downloadMarkdown);
 els.shareButton.addEventListener("click", () => copyShareLink().catch((error) => toast(error.message)));
-
-els.historyList.addEventListener("click", (event) => {
-  const run = event.target.closest(".history-item");
-  if (run) restoreHistoryRun(run.dataset.index);
-});
 
 const storedTheme = getStoredTheme();
 setTheme(storedTheme || currentTheme(), { persist: Boolean(storedTheme) });
 renderContextButton();
 renderMarks();
-renderHistory();
+renderTabs();
 
 const themePreference = window.matchMedia?.("(prefers-color-scheme: dark)");
 themePreference?.addEventListener?.("change", (event) => {

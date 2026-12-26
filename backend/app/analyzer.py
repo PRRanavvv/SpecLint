@@ -180,7 +180,7 @@ def analyze_spec(
         worth_checking=worth_checking,
         edge_cases=edge_cases,
         acceptance_tests=plan.tests,
-        traceability=trace(spec, plan, [finding for finding, _ in issues], source),
+        traceability=trace(spec, plan, [(finding, issue.id) for finding, issue in issues], source),
         rewritten_spec=_rewrite(title, spec_text, everything, sorted((finding for finding, _ in issues), key=_urgency), reading),
     )
 

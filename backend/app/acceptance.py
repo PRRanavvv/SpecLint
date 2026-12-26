@@ -67,21 +67,21 @@ def plan_tests(spec: Spec, primary: Clause | None, findings: list[tuple[Finding,
     return plan
 
 
-def trace(spec: Spec, plan: TestPlan, findings: list[Finding], source: list[Statement] | None = None) -> list[TraceItem]:
-    questions: dict[int, list[str]] = {}
-    for finding in findings:
+def trace(spec: Spec, plan: TestPlan, findings: list[tuple[Finding, str]], source: list[Statement] | None = None) -> list[TraceItem]:
+    issues: dict[int, list[str]] = {}
+    for finding, issue_id in findings:
         for statement in finding.statements:
-            questions.setdefault(statement, []).append(finding.question)
+            issues.setdefault(statement, []).append(issue_id)
     rows = _requirement_rows(spec.statements)
     extra = [(statement, plan.by_statement.get(statement.index, []), []) for statement in decided(spec)]
     if source is None:
-        links = {statement.index: (plan.by_statement.get(statement.index, []), questions.get(statement.index, [])) for statement in rows}
+        links = {statement.index: (plan.by_statement.get(statement.index, []), issues.get(statement.index, [])) for statement in rows}
     else:
         rows = _requirement_rows([statement for statement in source if statement.in_scope])
-        links = _match_source(rows, spec, plan, questions)
+        links = _match_source(rows, spec, plan, issues)
     return [
-        TraceItem(requirement=f"R{number}: {compact_quote(statement.quote)}", tests=tests, open_questions=open_questions[:3])
-        for number, (statement, tests, open_questions) in enumerate([*((row, *links[row.index]) for row in rows), *extra], start=1)
+        TraceItem(requirement=f"R{number}: {compact_quote(statement.quote)}", tests=tests, issues=issue_ids)
+        for number, (statement, tests, issue_ids) in enumerate([*((row, *links[row.index]) for row in rows), *extra], start=1)
     ]
 
 
@@ -99,7 +99,7 @@ def _requirement_rows(statements: list[Statement]) -> list[Statement]:
     ]
 
 
-def _match_source(rows: list[Statement], spec: Spec, plan: TestPlan, questions: dict[int, list[str]]) -> dict[int, tuple[list[str], list[str]]]:
+def _match_source(rows: list[Statement], spec: Spec, plan: TestPlan, issues: dict[int, list[str]]) -> dict[int, tuple[list[str], list[str]]]:
     """After a rewrite, find the statement in the new draft that still carries each original requirement."""
     current = {_signature(clause): clause.statement for clause in reversed(spec.clauses) if _signature(clause)}
     same_text = {statement.quote.lower().rstrip("."): statement.index for statement in spec.statements}
@@ -109,7 +109,7 @@ def _match_source(rows: list[Statement], spec: Spec, plan: TestPlan, questions: 
         match = same_text.get(statement.quote.lower().rstrip("."))
         if match is None:
             match = next((current[key] for clause in source_clauses if clause.statement == statement.index and (key := _signature(clause)) in current), None)
-        links[statement.index] = ([], []) if match is None else (plan.by_statement.get(match, []), questions.get(match, []))
+        links[statement.index] = ([], []) if match is None else (plan.by_statement.get(match, []), issues.get(match, []))
     return links
 
 
