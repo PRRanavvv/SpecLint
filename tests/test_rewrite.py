@@ -182,7 +182,7 @@ def test_vague_answers_clear_nothing(reports, vague):
 def test_one_answer_clears_one_issue():
     before = analyze("Editors can publish articles. The page should load quickly. Editors can delete any article.")
     for label, rule in (("If it fails", "failure"), ("Logging and limits", "security")):
-        after = analyze(fill(before.rewritten_spec, lambda name, question: ANSWERS[name] if name == label else f"[Decide: {question}]"))
+        after = analyze(fill(before.rewritten_spec, lambda name, question, label=label: ANSWERS[name] if name == label else f"[Decide: {question}]"))
         assert {issue.rule for issue in before.issues} - {issue.rule for issue in after.issues} == {rule}
 
 

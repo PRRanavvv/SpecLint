@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
-from backend.app import main, storage
+from backend.app import main, storage, models
 from backend.app.main import EXAMPLES, app
 
 EXAMPLE = EXAMPLES[0]
@@ -276,7 +276,7 @@ def old_database(request, tmp_path, monkeypatch):
     now = "2026-10-01T09:00:00+00:00"
     with closing(sqlite3.connect(original)) as connection:
         connection.executescript(OLD_SCHEMA.read_text(encoding="utf-8"))
-        version = storage.version_id_for(EXAMPLE.title, EXAMPLE.spec_text, main.Strictness.balanced, main.ProjectDomain.general, [])
+        version = storage.version_id_for(EXAMPLE.title, EXAMPLE.spec_text, models.Strictness.balanced, models.ProjectDomain.general, [])
         connection.execute(
             "INSERT INTO spec_versions VALUES (?, ?, ?, 'hash', 'balanced', 'general', '[]', 50, 'does_not_compile', '[]', '[]', 'rewrite', ?)",
             (version, EXAMPLE.title, EXAMPLE.spec_text, now),

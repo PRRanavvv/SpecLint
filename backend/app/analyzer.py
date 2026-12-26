@@ -31,7 +31,7 @@ from .models import (
 from .rules import FAILURE, HARD_RULE, Finding, Spec, collect
 from .severity_config import adjusted_severity, calibration_for, domain_note
 from .statements import Statement, one_per_line, reads_as_rule, split_statements
-from .text_utils import compact_quote, issue_id, stable_id
+from .text_utils import compact_quote, issue_id
 from .words import SLANG, SLANG_STATES, SYSTEM_NOUNS, participle, singular
 
 STATE_TERMS = {

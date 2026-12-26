@@ -216,7 +216,7 @@ def test_other_limits_on_admins_do_not_protect_them_from_removal():
     remove = "Admins can remove a member from the project."
     assert PROTECTED in _issues(f"{remove} Admins cannot edit receipts.")
     assert PROTECTED not in _issues(f"{remove} The owner cannot be removed.")
-    assert PROTECTED not in _issues(f"Admins can remove any member except the owner from the project.")
+    assert PROTECTED not in _issues("Admins can remove any member except the owner from the project.")
 
 
 def test_editing_your_own_comments_says_nothing_about_a_removed_member():

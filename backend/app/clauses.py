@@ -297,7 +297,7 @@ def _leading_condition(text: str) -> tuple[str, str]:
         rest = text[comma.end() :]
         tokens = _tokens(rest)
         verb = _find_verb(tokens, imperative=True)
-        if verb and (verb.start > 0 or tokens[0].lower() in VERBS) and not (tokens[0].lower() in {"and", "or"}):
+        if verb and (verb.start > 0 or tokens[0].lower() in VERBS) and tokens[0].lower() not in {"and", "or"}:
             return text[: comma.start()].strip(), rest.strip()
     tokens = _tokens(text)
     finite = [index for index in range(1, len(tokens)) if _finite_at(tokens, index)]
