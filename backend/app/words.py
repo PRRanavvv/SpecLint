@@ -60,8 +60,10 @@ IRREGULAR_PARTICIPLES = {
     "teach": "taught", "win": "won", "wear": "worn", "speak": "spoken", "spend": "spent", "throw": "thrown", "hear": "heard",
     "meet": "met", "feed": "fed", "lay": "laid", "bring": "brought", "catch": "caught", "bind": "bound", "steal": "stolen",
 }
+# Only for writing: "the shop is shut" and "the link is broken" describe a state, so they are not read as actions.
+WRITTEN_ONLY = {"blow": "blown", "break": "broken", "grow": "grown", "hang": "hung", "shut": "shut", "tear": "torn", "wind": "wound"}
 DOUBLES = set(
-    """ban cancel chat control drag drop flag label log map pin plan refer scan ship skip snap stop submit swap tag tip top
+    """ban cancel chat control drag drop flag label log map pin plan refer rip scan ship skip snap stop submit swap tag tip top
     transfer travel trim clip flip wrap permit admit commit defer equip fit hug jot knit omit occur prefer rebut remit rub shop
     slot spot step strip zip unpin untag uncheck model signal""".split()
 ) - {"uncheck"}
@@ -78,6 +80,8 @@ HAPPENS = set(
     grow halt heat hover hum idle increase land lapse melt move overheat park pulse reappear reboot recede reload renew reset restart retract return reverse ring rise rotate settle shine sink sleep slide slow
     spin start stop swing sync tilt travel turn unfold vanish vibrate wake whistle wilt accelerate decelerate synchronize synchronise open close lock unlock run crash change end begin finish""".split()
 )
+# Things that people do to something, but that a page or a list also does by itself: "the total updates".
+CHANGES_ITSELF = HAPPENS | {"load", "refresh", "save", "scale", "shift", "sort", "submit", "switch", "update"}
 # Verbs whose text after them describes the subject: "should feel modern".
 COPULAR = {"feel", "seem", "remain", "stay", "become", "sound", "appear", "look"}
 INTRANSITIVE = set(
@@ -192,6 +196,8 @@ def participle(verb: str) -> str:
     head, _, rest = verb.partition(" ")
     if head in IRREGULAR_PARTICIPLES:
         form = IRREGULAR_PARTICIPLES[head]
+    elif head in WRITTEN_ONLY:
+        form = WRITTEN_ONLY[head]
     elif head in DOUBLES:
         form = f"{head}{head[-1]}ed"
     elif head.endswith("e"):
@@ -217,7 +223,7 @@ def present(verb: str) -> str:
     return f"{form} {rest}".strip()
 
 
-_BASE_BY_PARTICIPLE = {participle(verb): verb for verb in sorted(VERBS | set(IRREGULAR_PARTICIPLES)) if verb != "get"}
+_BASE_BY_PARTICIPLE = {participle(verb): verb for verb in sorted((VERBS | set(IRREGULAR_PARTICIPLES)) - set(WRITTEN_ONLY)) if verb != "get"}
 
 
 @lru_cache(maxsize=4096)

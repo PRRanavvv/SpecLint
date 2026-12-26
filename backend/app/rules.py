@@ -17,7 +17,7 @@ from .links import read_links
 from .models import IssueType, Severity, Strictness
 from .statements import Statement
 from .topics import FIELDS, SIGNING_IN, about, names_for, stems
-from .words import BROAD_PEOPLE, INTRANSITIVE, MEASURED, QUALITY, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VAGUE_BEFORE_NOUN, VAGUE_MANNER, VAGUE_PREDICATE, VERBS, is_person, participle, singular
+from .words import BROAD_PEOPLE, CHANGES_ITSELF, INTRANSITIVE, MEASURED, QUALITY, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VAGUE_BEFORE_NOUN, VAGUE_MANNER, VAGUE_PREDICATE, VERBS, is_person, participle, singular
 
 
 @dataclass
@@ -132,7 +132,7 @@ def _primary_object(spec: Spec) -> Iterator[Finding]:
     acting = [clause for clause in spec.actions if clause.verb.split()[0] not in INTRANSITIVE | STATIVE]
     if not acting or any(clause.object for clause in spec.actions):
         return
-    bare = [clause for clause in acting if not clause.tail]
+    bare = [clause for clause in acting if not clause.tail and not _changes_itself(clause)]
     if not bare:
         return
     yield Finding(
@@ -144,6 +144,16 @@ def _primary_object(spec: Spec) -> Iterator[Finding]:
         "Name the thing the action applies to.",
         sure=bare[0].verb.split()[0] in VERBS,
     )
+
+
+def _changes_itself(clause: Clause) -> bool:
+    """"The total should update" is complete. "Admins can delete" is not."""
+    if clause.passive or not clause.actors:
+        return False
+    a_thing = not any(actor.person or actor.head in SYSTEM_NOUNS for actor in clause.actors)
+    if clause.verb.split()[0] in CHANGES_ITSELF:
+        return a_thing or clause.force != "permission"
+    return a_thing and clause.force != "permission"
 
 
 def _actor(spec: Spec) -> Iterator[Finding]:

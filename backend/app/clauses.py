@@ -35,7 +35,7 @@ QUANTIFIERS = {"all", "any", "each", "every", "both", "some", "several", "multip
 NOT_ROLES = NOT_PEOPLE | SYSTEM_NOUNS | set(NOUN_VERBS)
 EVERYBODY = {"anyone", "anybody", "everyone", "everybody", "nobody", "one"}
 PRONOUNS = {"it", "they", "them", "he", "she", "him", "this", "these", "those", "themselves", "itself", "each other", "one"}
-PREPOSITIONS = {"by", "for", "from", "with", "within", "to", "into", "onto", "in", "on", "at", "between", "during", "via", "through", "using", "without", "over", "under", "per", "as", "above", "below", "across", "against", "about", "than", "like", "toward", "towards", "around", "near", "beyond", "including", "regardless", "based", "outside", "inside", "out", "off", "up", "together", "along", "instead"}
+PREPOSITIONS = {"by", "for", "from", "with", "within", "to", "into", "onto", "in", "on", "at", "between", "during", "via", "through", "using", "without", "over", "under", "per", "as", "above", "below", "across", "against", "about", "than", "like", "toward", "towards", "around", "near", "beyond", "including", "regardless", "based", "outside", "inside", "out", "off", "up", "down", "together", "along", "instead"}
 SUBORDINATORS = {"when", "whenever", "if", "unless", "until", "till", "before", "after", "once", "while", "because", "so", "where", "wherever", "except", "although", "though", "since", "provided", "whether", "even"}
 # A reason says why a rule exists, not when it applies: "so nobody loses work", "to avoid mistakes", "because it is costly".
 REASON = re.compile(r"(?:so(?! (?:long|far|much|many|on|forth)\b)|because|in order (?:not )?to|for (?:\w+ )?reasons?\b|to (?:avoid|prevent|reduce|minimi[sz]e|ensure|make sure|protect))\b", re.I)
@@ -53,6 +53,11 @@ PARTICLES = {
     "pick": {"up"}, "drop": {"off"}, "look": {"up"}, "carry": {"out"}, "shut": {"down"}, "hand": {"over"}, "scale": {"up", "down"},
     "cash": {"out"}, "top": {"up"}, "call": {"off"}, "send": {"back"}, "give": {"back"}, "lock": {"out"}, "add": {"up"},
 }
+# "Type in a code" acts on the code, "type in the chat" does not, so these need a closer look at what follows.
+PARTICLE_OR_PLACE = {"type": {"in"}, "key": {"in"}, "hand": {"in"}, "turn": {"in"}, "trade": {"in"}, "send": {"in"}, "put": {"in", "on"}, "try": {"on"}, "pass": {"on"}, "take": {"over"}}
+PLACES = {"app", "bar", "box", "browser", "cell", "channel", "chat", "column", "console", "document", "editor", "field", "form", "page", "row", "search", "sheet", "terminal", "thread", "window"}
+ALWAYS_PARTICLES = {"up", "out", "off", "down", "back", "away", "aside"}
+MOVES = {"browse", "climb", "come", "drive", "go", "move", "navigate", "page", "run", "scroll", "swipe", "travel", "walk", "work"}  # "scroll down the page"
 OBJECT_AFTER_PREPOSITION = {
     "sign up": {"for", "to"}, "subscribe": {"to"}, "apply": {"for"}, "search": {"for"}, "reply": {"to"}, "respond": {"to"},
     "comment": {"on"}, "vote": {"for", "on", "in"}, "listen": {"to"}, "opt out": {"of"}, "opt in": {"to"}, "log in": {"to", "into"},
@@ -569,13 +574,15 @@ def _agrees(tokens: list[str], index: int) -> bool:
         return many
     if many:
         known = word in VERBS or word in STATIVE
+        if known and after and _is_particle(word, tokens[index + 1 :]):  # "guests type in a code"
+            return True
         if not known:
             return is_person(before) and is_plural(before) and after in DETERMINERS and word.isalpha() and word not in PREPOSITIONS | SUBORDINATORS | RELATIVES | ADVERBS | CONJUNCTIONS and not word.endswith(("s", "ed", "ing"))
         return known and (word not in NOUN_VERBS or after in DETERMINERS | QUANTIFIERS | PRONOUNS | {""} or after[:1].isdigit() or is_plural(after))
     base = base_of_present(word)
     if not base:
         return word.endswith("s") and after in DETERMINERS and word.isalpha() and word not in PREPOSITIONS | DETERMINERS | PRONOUNS | ADVERBS and singular(word) != word
-    if after.endswith("ing"):
+    if after.endswith("ing") or after and _is_particle(base, tokens[index + 1 :]):
         return True
     if base in NOUN_VERBS and before not in SYSTEM_NOUNS | PRONOUNS:
         return not after or after in DETERMINERS | QUANTIFIERS | PRONOUNS | PREPOSITIONS | SUBORDINATORS or after[:1].isdigit() or not is_plural(after) and base not in {"set"} and is_person(before)
@@ -798,10 +805,24 @@ def _verb_phrase(tokens: list[str], index: int, base: str | None = None) -> tupl
     while base is None and index < len(tokens) - 1 and (tokens[index].lower() in ADVERBS or tokens[index].lower().endswith("ly") and tokens[index].lower() not in VERBS):
         index += 1
     verb = base or tokens[index].lower()
-    if index + 1 < len(tokens) and tokens[index + 1].lower() in PARTICLES.get(verb, ()) and not _starts_a_limit(verb, tokens[index + 1 :]):
+    if index + 1 < len(tokens) and _is_particle(verb, tokens[index + 1 :]) and not _starts_a_limit(verb, tokens[index + 1 :]):
         particle = tokens[index + 1].lower()
         return f"{verb} {particle}", index + 2
     return verb, index + 1
+
+
+def _is_particle(verb: str, rest: list[str]) -> bool:
+    """"type in a code" and "print out labels", but not "type in the chat" or "work out of the office"."""
+    word, after = rest[0].lower(), [token.lower() for token in rest[1:7]]
+    if word in PARTICLES.get(verb, ()):
+        return True
+    unsure = word in PARTICLE_OR_PLACE.get(verb, ())
+    if not unsure and (word not in ALWAYS_PARTICLES or verb in MOVES or not verb.isalpha()):
+        return False
+    if not after or not (after[0] in DETERMINERS | QUANTIFIERS | PRONOUNS or after[0][:1].isdigit() or is_plural(after[0]) or not unsure and after[0] not in PREPOSITIONS | SUBORDINATORS | CONJUNCTIONS | {"of", "front"}):
+        return False
+    phrase, _ = _noun_phrase(rest, 1)
+    return bool(phrase) and not (unsure and phrase.head in PLACES)
 
 
 def _starts_a_limit(verb: str, rest: list[str]) -> bool:
@@ -812,14 +833,14 @@ def _starts_a_limit(verb: str, rest: list[str]) -> bool:
 def _separate_particle(verb: str, rest: list[str]) -> tuple[str, list[str]]:
     if _starts_a_limit(verb, rest):
         return verb, rest
-    if rest and " " not in verb and rest[0].lower() in PARTICLES.get(verb, ()):
+    if rest and " " not in verb and (rest[0].lower() in PARTICLES.get(verb, ()) or rest[0].lower() in PARTICLE_OR_PLACE.get(verb, ()) and rest[1:2] and rest[1].lower() in PREPOSITIONS):  # "typed in by guests"
         return f"{verb} {rest[0].lower()}", rest[1:]
     return verb, rest
 
 
 def _late_particle(verb: str, tail: list[str]) -> tuple[str, list[str]]:
     """"log the user out", "turn a flag on for 10% of traffic"."""
-    if tail and " " not in verb and tail[0].lower() in PARTICLES.get(verb, ()) and (tail[0].lower() in {"out", "off", "up", "back", "down", "over"} or len(tail) == 1 or tail[1].lower() in PREPOSITIONS | {"or", "and"}):
+    if tail and " " not in verb and tail[0].lower() in PARTICLES.get(verb, set()) | PARTICLE_OR_PLACE.get(verb, set()) and (tail[0].lower() in {"out", "off", "up", "back", "down", "over"} or len(tail) == 1 or tail[1].lower() in PREPOSITIONS | {"or", "and"}):
         return f"{verb} {tail[0].lower()}", tail[1:]
     return verb, tail
 
