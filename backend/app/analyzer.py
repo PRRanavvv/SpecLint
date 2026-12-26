@@ -185,13 +185,21 @@ def analyze_spec(
     )
 
 
+CODE = re.compile(r"\bSELECT\b.+\bFROM\b|=>|\b(?:def|function|class|const|var|let) \w+ ?[({=]|[{};]\s*$|<\w+[^>]*>.*</\w+>", re.S)
+A_QUESTION = re.compile(r"\s*(?:how|what|when|where|why|who|which|is|are|do|does|did|am) [^.!]*\?\s*", re.I)
+CHAT = re.compile(r"^\s*(?:hello|hi|hey|dear|thanks?|thank you|good (?:morning|afternoon|evening)|once upon)\b|\b(?:i|i'm|my|me|you're|was|were|today|yesterday|tomorrow)\b", re.I)
+
+
 def _validate(spec_text: str, clauses: list[Clause]) -> None:
-    """Accept anything with one readable requirement in it; reject noise and unrelated text."""
+    """Accept any sentence with a subject and a plain verb. Reject noise, code, questions and small talk."""
     tokens = re.findall(r"[a-zA-Z][a-zA-Z0-9_-]*", spec_text.lower())
+    acronyms = {token.lower() for token in re.findall(r"\b[A-Z][A-Z0-9]+\b", spec_text)}
     has_requirement = any(
         clause.force != "fact" or clause.is_action or re.search(r"\d", f"{clause.text} {clause.condition}") for clause in clauses
     )
-    if len(tokens) < 3 or not has_requirement or _weird_token_ratio(tokens) >= 0.45:
+    says_something = not CHAT.search(spec_text) and any(clause.subject and clause.subject.label and (clause.verb != "be" or clause.tail) for clause in clauses)
+    other = bool(CODE.search(spec_text)) or bool(re.fullmatch(rf"(?:{A_QUESTION.pattern})+", spec_text, re.I))
+    if len(tokens) < 2 or other or not (has_requirement or says_something) or _weird_token_ratio([token for token in tokens if token not in acronyms]) >= 0.45:
         raise SpecInputError(
             "This doesn't read as a requirement yet. Say who does what, for example: "
             "Patients can cancel an appointment until 24 hours before it starts."
@@ -214,7 +222,8 @@ def _primary_clause(spec: Spec) -> Clause | None:
     by_title = [clause for clause in granted if clause.object.head in title_words or clause.verb in title_words]
     people = [clause for clause in granted if clause.actors[0].person]
     named = [clause for clause in spec.actions if clause.object and clause.object.label and not clause.negative]
-    for group in (people if people and people[0] in by_title else [], people[:1], by_title, granted, named, spec.actions):
+    alone = [clause for clause in spec.clauses if clause.force == "fact" and clause.actors and clause.actors[0].label and not clause.negative]  # "the drone returns home"
+    for group in (people if people and people[0] in by_title else [], people[:1], by_title, granted, named, spec.actions, alone):
         if group:
             return group[0]
     return None
@@ -230,7 +239,7 @@ def _read(spec: Spec, clause: Clause | None) -> Reading:
     note = None
     if not actor:
         note = "Nobody is named as doing this."
-    elif not target:
+    elif not target and not (clause.force == "fact" and clause.certain):
         note = f"The spec does not say what is being {_acted(clause)}."
     elif not clause.certain:
         note = "This sentence was hard to read, so check that this is what you meant."
@@ -462,9 +471,10 @@ def _weird_token_ratio(tokens: list[str]) -> float:
 
 
 def _looks_like_noise(token: str) -> bool:
-    if len(token) >= 6 and not re.search(r"[aeiouy]", token):
+    if len(token) >= 4 and not re.search(r"[aeiouy]", token):
         return True
-    if re.search(r"[bcdfghjklmnpqrstvwxyz]{4,}", token):
+    # "monthly" and "subscribe" have four consonants in a row, but not five, and not at the start.
+    if re.search(r"^[bcdfghjklmnpqrstvwxz]{4}|[bcdfghjklmnpqrstvwxz]{5}", token):
         return True
     if re.search(r"(.)\1\1", token):
         return True

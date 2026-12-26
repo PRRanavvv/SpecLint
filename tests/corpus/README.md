@@ -52,7 +52,7 @@ not independent accuracy. Use a holdout set in the same format for that.
 | `bad.json` | 17 | Specs with real gaps. |
 | `format.json` | 12 | The same spec in different layouts. |
 | `coverage.json` | 5 | Rules the other files did not reach. |
-| `reviewer.json` | 57 | Ten problems an outside reviewer found, with variations in other domains. |
+| `reviewer.json` | 68 | Problems an outside reviewer found, with variations in other domains. |
 | `batch-1.json` to `batch-4.json` | 24, 24, 20, 20 | Written after the rules, then used to improve them. |
 
 Each batch was labelled and committed before its first run, and `results/unseen-N-first-run.json` is
@@ -61,8 +61,8 @@ and say nothing about unseen specs. `results/unseen-N-baseline.json` and `result
 the analyzer from before this work (commit 57f3ea7) on the same specs.
 
 `results/phase-1.json` covers the first 68 specs after the rule fixes. `results/phase-2.json` covers all
-136 after the batches were folded in. `results/phase-4.json` covers all 213 with the reviewer's
-cases and the fourth batch.
+136 after the batches were folded in. `results/phase-4.json` covers 213 with the reviewer's
+cases and the fourth batch. `results/final-rules.json` covers all 224, after the last change to the rules.
 
 `tests/test_rewrite.py` also runs every spec here through the rewrite: same score and issues, every
 original word kept, nothing added but open questions, and no change when a rewrite is rewritten.

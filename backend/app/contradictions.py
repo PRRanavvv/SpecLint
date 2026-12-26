@@ -7,11 +7,11 @@ contradiction, or at most one worth checking.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 import re
 
-from .clauses import Clause, NounPhrase
+from .clauses import Clause, NounPhrase, people_in, noun_phrase
 from .topics import NOUN_FOR, named_action, stem, stems
 from .words import SAME_ACTION, SYSTEM_NOUNS, is_person, singular
 
@@ -40,7 +40,7 @@ class Conflict:
 def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
     found: list[Conflict] = []
     seen: set[tuple[int, int]] = set()
-    for first, second in _comparable_pairs(clauses):
+    for first, second in _comparable_pairs([_who_may_see(clause) or clause for clause in clauses]):
         key = (first.statement, second.statement)
         if key in seen:
             continue
@@ -51,6 +51,42 @@ def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
                 break
     found.extend(conflict for conflict in _free_and_charged(clauses) if (conflict.first.statement, conflict.second.statement) not in seen)
     return found
+
+
+OPEN_TO = re.compile(r"^(?:not |also |only )*(?P<how>visible|viewable|readable|accessible|available|open|private|confidential)?\s*(?:only )?(?:to|from) (?:only )?(?P<who>.+)$", re.I)
+ONLY_THEM = re.compile(r"\bonly(?= (?:be |ever )?(?:visible|viewable|readable|accessible|available|open|shown|displayed|to)\b)|\bto only\b", re.I)
+EVERYONE = {"anyone", "anybody", "everyone", "everybody", "nobody", "one"}
+
+
+def _who_may_see(clause: Clause) -> Clause | None:
+    """Read "salaries are visible only to HR" and "access to salaries is limited to HR" as "only HR can view salaries"."""
+    limited = clause.passive and clause.verb in {"limit", "restrict"}
+    hidden = clause.passive and clause.verb == "hide"
+    thing, who, exclusive, negative = clause.subject, clause.tail, limited, clause.negative or hidden
+    if clause.verb == "have" and clause.object and clause.object.head == "access" and (about := re.match(r"to (.+)$", clause.tail, re.I)):
+        return replace(clause, force="permission", verb="view", object=noun_phrase(about.group(1)), tail="") if clause.actors else None
+    if not (clause.state or limited or hidden or clause.passive and clause.verb in {"show", "display"}):
+        return None
+    if about := re.match(r"(?:the )?access to (?P<thing>.+?) (?:is|are|must|should|will|can|may|shall)\b", clause.text, re.I):
+        thing = noun_phrase(about.group("thing"))
+    match = OPEN_TO.match(who)
+    if not match or not thing or not thing.head or clause.state and not match.group("how"):
+        return None
+    people, rest = people_in(match.group("who"))
+    if not people or limited and not all(is_person(person.head) for person in people):  # "limited to 5 files"
+        return None
+    exclusive = exclusive or (match.group("how") or "").lower() in {"private", "confidential"} or bool(ONLY_THEM.search(clause.text)) or who.lower().endswith("only") and not clause.condition
+    condition = clause.condition
+    if people[0].head in EVERYONE and (but := re.match(r"(?:except(?: for| to)?|other than|but) (.+)$", condition or rest, re.I)):
+        exceptions, _ = people_in(but.group(1))
+        exclusive, negative = negative, not negative
+        if exclusive:
+            negative = False
+        people, rest, condition = exceptions, "", ""
+    return replace(
+        clause, force="permission", actors=tuple(people), exclusive=exclusive, negative=negative, verb="view", passive=False, state=False,
+        object=thing, more_objects=(), tail=re.sub(r"\bonly$", "", rest).strip(), condition=condition, subject=people[0],
+    ) if people else None
 
 
 def _comparable_pairs(clauses: list[Clause]) -> list[tuple[Clause, Clause]]:
@@ -144,6 +180,9 @@ def _names_same_action(first: Clause, second: Clause) -> bool:
 
 
 # "Members can delete files in their own folder" is an exception, "export invoices as CSV" is not.
+OF_OTHERS = re.compile(r"^of (?:their|his|her|the|other|all|any) (?!own\b)(?P<who>[\w -]+)$", re.I)  # "the salary of their team members" is not their own
+NEEDS_VIEW = {"open", "download", "export", "print", "browse", "search", "copy"}  # nobody can do these with something they cannot see
+MAY_NEED_VIEW = {"edit", "share", "use", "delete"}
 NARROWS = re.compile(r"\b(?:own|their|they|them|assigned|that|which|who|on|in|from|shared|only)\b", re.I)
 A_DEADLINE = re.compile(r"(?:until|till|before|up to|within|after)\b", re.I)
 
@@ -151,11 +190,15 @@ A_DEADLINE = re.compile(r"(?:until|till|before|up to|within|after)\b", re.I)
 def _exclusive(first: Clause, second: Clause) -> Conflict | None:
     if not (first.exclusive or second.exclusive) or first.negative or second.negative:
         return None
-    same = _same_action(first, second)
+    only, other = (first, second) if first.exclusive else (second, first)
+    sees = other.verb in {"see", "view"} and other.force == "fact" and bool(other.actors) and is_person(other.actors[0].head)  # "editors see the dashboard"
+    looks = canonical(only.verb) == "view" and _same_thing(only.object, other.object) and (other.is_action or sees)
+    same = _same_action(first, second) or looks and (sees or canonical(other.verb) in NEEDS_VIEW | MAY_NEED_VIEW)
     if not same and not _names_same_action(first, second):
         return None
-    only, other = (first, second) if first.exclusive else (second, first)
-    if not only.actors or not other.actors or other.force not in {"permission", "obligation"} or other.actors[0].head in SYSTEM_NOUNS:
+    if not only.actors or not other.actors or other.actors[0].head in SYSTEM_NOUNS:
+        return None
+    if other.force not in {"permission", "obligation"} and not (looks and sees):
         return None
     if only.condition or other.condition and not A_DEADLINE.match(other.condition) or only.object.owned != other.object.owned:
         return None
@@ -168,9 +211,11 @@ def _exclusive(first: Clause, second: Clause) -> Conflict | None:
     if _restriction(only) != _restriction(other) and _restriction(only).startswith(_restriction(other)):
         return None  # "only managers can approve more than 5 days" is an exception to the wider rule
     limits, wider = _restriction(only), " ".join((other.tail, other.condition)).strip()
-    sure = not allowed & VAGUE_GROUPS and (limits == _restriction(other) or not limits and not NARROWS.search(wider))
-    names = " or ".join(actor.label for actor in only.actors)
-    return Conflict(first, second, sure, f"One rule limits this action to the {names}, and the other also allows the {outsiders[0].label}.", "who")
+    if (others := OF_OTHERS.match(wider)) and people_in(others.group("who"))[0]:
+        wider = ""
+    sure = not sees and not (looks and canonical(other.verb) in MAY_NEED_VIEW) and not allowed & VAGUE_GROUPS and (limits == _restriction(other) or not limits and not NARROWS.search(wider))
+    names = " or ".join(actor.label if actor.label.isupper() else f"the {actor.label}" for actor in only.actors)
+    return Conflict(first, second, sure, f"One rule limits this action to {names}, and the other also allows the {outsiders[0].label}.", "who")
 
 
 FREE = re.compile(r"\b(?:free of charge|for free|at no (?:extra |additional )?(?:cost|charge)|without (?:any |an? |paying )?(?:\w+ )?(?:fee|charge|cost)|(?:is|are|always|stays?) free)\b(?! to\b)", re.I)

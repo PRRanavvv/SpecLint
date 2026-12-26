@@ -7,10 +7,10 @@ those are listed as "worth checking", cost no points and never stop a spec from 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import re
 
-from .clauses import OBJECT_AFTER_PREPOSITION, Clause, NounPhrase, event_subject, noun_phrase
+from .clauses import MASS, OBJECT_AFTER_PREPOSITION, Clause, NounPhrase, countable, event_subject, names_a_thing, noun_phrase
 from .contradictions import Conflict, canonical, find_conflicts
 from .decisions import Ask, asks_for, is_answer, same_label
 from .links import read_links
@@ -150,16 +150,16 @@ def _actor(spec: Spec) -> Iterator[Finding]:
     allowed = [clause for clause in spec.clauses if clause.is_action and not clause.negative]
     if any(actor.label and (actor.person or clause.grants_action or actor.head in SYSTEM_NOUNS) for clause in spec.clauses for actor in clause.actors):
         return
-    if any(clause.actors and _acts_alone(clause) for clause in allowed):
+    if any(clause.actors and (_acts_alone(clause) or clause.force == "fact" and clause.actors[0].label and (not clause.object or not clause.object.label or clause.verb.split()[0] not in VERBS | STATIVE)) for clause in allowed):
         return
     if not allowed:
         return
     certain = [clause for clause in allowed if clause.passive and clause.force in {"permission", "obligation"}]
     clause = (certain or allowed)[0]
     yield Finding(
-        "actor", IssueType.ambiguity, Severity.high, f"No one says who can {clause.verb} {_the(clause.object)}" if clause.object and clause.object.label else "No one says who does this", (clause.statement,),
+        "actor", IssueType.ambiguity, Severity.high, f"No one says who can {_do(clause)}" if clause.object and clause.object.label else "No one says who does this", (clause.statement,),
         "The behaviour is described, but nobody is named as the one who can do it.",
-        f"Who can {clause.verb} {_the(clause.object)}?" if clause.object else "Who does this?",
+        f"Who can {_do(clause)}?" if clause.object else "Who does this?",
         "Name a role, or the system.",
         sure=bool(certain) and not spec.says(r"\b(?:user|admin|customer|member)s?\b"),
     )
@@ -338,9 +338,9 @@ def _permission(spec: Spec) -> Iterator[Finding]:
             continue
         who = (broad or members)[0].label
         finding = Finding(
-            "permission", IssueType.permission_gap, Severity.high, f"No limit on who can {clause.verb} {_some(clause.object)}", (clause.statement,),
-            f"As written, any {who if who != 'anyone' else 'person'} can {clause.verb} {_the(clause.object)}. The spec does not say who cannot.",
-            f"Which people can {clause.verb} {_the(clause.object)}, and which cannot?",
+            "permission", IssueType.permission_gap, Severity.high, f"No limit on who can {clause.verb} {_some(clause.object)}" if names_a_thing(clause.object) else "No limit on who can do this", (clause.statement,),
+            f"As written, any {who if who != 'anyone' else 'person'} can {_do(clause)}. The spec does not say who cannot.",
+            f"Which people can {_do(clause)}, and which cannot?",
             "Say what everyone else sees.",
             sure=bool(broad) and bool(sensitive),
         )
@@ -368,7 +368,7 @@ def _consent(spec: Spec) -> Iterator[Finding]:
         if any(_accepts_this(statement.text, clause) for statement in agreed):
             return
         yield Finding(
-            "consent", IssueType.consent_gap, Severity.critical, "The new owner may not have agreed" if clause.object.head == "ownership" else f"The person getting {_the(clause.object)} may not have agreed", (clause.statement,),
+            "consent", IssueType.consent_gap, Severity.critical, "The new owner may not have agreed" if clause.object.head == "ownership" else f"The person getting {(_some(clause.object) if clause.object.plural else _the(clause.object)) if names_a_thing(clause.object) else 'this'} may not have agreed", (clause.statement,),
             "Someone can be handed ownership or control without the spec saying whether they must accept first.",
             "Does the receiving person have to accept before anything changes?",
             "Say what happens if they decline or do nothing.",
@@ -523,9 +523,9 @@ def _data_constraints(spec: Spec) -> Iterator[Finding]:
             continue
         thing = clause.object.label
         finding = Finding(
-            "data_constraints", IssueType.data_constraint_gap, Severity.medium, f"No one says what makes {_a(thing)} invalid", (clause.statement,),
-            f"People can {clause.verb} {_the(clause.object)}, but the spec sets no limits on what counts as valid.",
-            f"What makes {_a(thing)} invalid, a duplicate or too large?",
+            "data_constraints", IssueType.data_constraint_gap, Severity.medium, f"No one says what makes {_a(thing)} invalid" if countable(clause.object) else "No one says what input is refused", (clause.statement,),
+            f"People can {_do(clause)}, but the spec sets no limits on what counts as valid.",
+            f"What makes {_a(thing)} invalid, a duplicate or too large?" if countable(clause.object) else "Which input is invalid, a duplicate or too large?",
             "Say which parts are required.",
             sure=sure and not doubtful,
         )
@@ -610,7 +610,7 @@ def _failure(spec: Spec) -> Iterator[Finding]:
     clause = next((item for item in known or changing if item.statement == where), None)
     if clause is None:
         question, trouble = "", "the message is never delivered"
-    elif clause.object:
+    elif names_a_thing(clause.object):
         question = f"What happens if {_cannot(clause)}?"
         trouble = f"the {ACTION_NOUN[clause.verb]} fails" if clause.verb in ACTION_NOUN else _cannot(clause)
     else:
@@ -634,9 +634,9 @@ def _cannot(clause: Clause) -> str:
     """"the reset link can't be sent", or "someone can't pay for the permit"."""
     links = OBJECT_AFTER_PREPOSITION.get(clause.verb, ())
     written = re.search(rf"\b{re.escape(clause.verb.split()[0])}\w*(?: \w+)? (?P<link>{'|'.join(sorted(links))})\b", clause.text, re.I) if links and not clause.passive else None
-    if written:
+    if written and countable(clause.object):
         return f"someone can't {clause.verb} {written.group('link').lower()} the {clause.object.label}"
-    return f"the {clause.object.label} can't be {_done(clause.verb)}"
+    return f"{_the(replace(clause.object, owned=False))} can't be {_done(clause.verb)}"
 
 
 CONTROLS = (
@@ -680,9 +680,9 @@ def _security(spec: Spec) -> Iterator[Finding]:
         if clause.exclusive and any(item.object and item.object.head == clause.object.head and item.object.limit for item in spec.clauses):
             return
         yield Finding(
-            "security", IssueType.permission_gap, Severity.medium, f"Nothing is logged or limited when {_some(clause.object)} {'are' if clause.object.plural else 'is'} {_done(clause.verb)}", (clause.statement,),
-            f"Letting people {clause.verb} {_the(clause.object)} is sensitive, and people can misuse it.",
-            f"How would you find out who {_done(clause.verb)} {_the(clause.object)}, or stop someone misusing it?",
+            "security", IssueType.permission_gap, Severity.medium, f"Nothing is logged or limited when {_some(clause.object)} {'are' if clause.object.plural else 'is'} {_done(clause.verb)}" if names_a_thing(clause.object) else "Nothing is logged or limited here", (clause.statement,),
+            f"Letting people {_do(clause)} is sensitive, and people can misuse it.",
+            f"How would you find out who {_done(clause.verb) + ' ' + _the(clause.object) if names_a_thing(clause.object) else 'did this'}, or stop someone misusing it?",
             "Say what is written to a log, or how often this is allowed.",
         )
         return
@@ -701,12 +701,13 @@ def _contradiction(spec: Spec) -> Iterator[Finding]:
 
 def _disagreement(conflict: Conflict) -> str:
     allowed = conflict.second if conflict.first.negative or conflict.first.exclusive else conflict.first
-    thing = next((phrase for clause in (allowed, conflict.first, conflict.second) for phrase in (clause.object, clause.subject) if phrase and phrase.label), None)
+    things = [replace(phrase, owned=False) for clause in (allowed, conflict.first, conflict.second) for phrase in (clause.object, clause.subject) if names_a_thing(phrase)]
+    thing = next((phrase for phrase in things if conflict.kind == "who" and phrase.plural and phrase.head == things[0].head), things[0] if things else None)
     verb = "be" if thing and thing.plural else "is"
     if conflict.kind == "fee":
         return "Two rules disagree on whether there is a fee"
     if not thing:
-        return "Two rules disagree"
+        return {"who": "Two rules disagree on who can do this", "allowed": "Two rules disagree on whether this is allowed", "time": "Two rules give different times", "limit": "Two rules give different limits"}.get(conflict.kind, "Two rules disagree")
     if conflict.kind == "who" and allowed.verb:
         return f"Two rules disagree on who can {allowed.verb} {_some(thing)}"
     if conflict.kind == "allowed" and allowed.verb:
@@ -911,23 +912,30 @@ def _sentence(text: str) -> str:
 
 
 def _the(phrase: NounPhrase) -> str:
+    if phrase.head == "control" and phrase.modifiers:
+        return f"control of the {phrase.label.removesuffix(' control')}"
     return f"their {phrase.label}" if phrase.owned else f"the {phrase.label}"
 
 
-UNCOUNTED = {"ownership", "control", "data", "leave", "access", "money", "content", "feedback", "information", "stock", "time", "overtime", "equipment", "stuff", "work", "staff", "software", "code", "traffic"}
+def _do(clause: Clause) -> str:
+    """"export the invoice", or "do this" when the text names no clear thing."""
+    return f"{clause.verb} {_the(clause.object)}" if names_a_thing(clause.object) else "do this"
 
 
 def _some(phrase: NounPhrase) -> str:
     """"invoices", "an invoice", "ownership": the thing in general."""
-    if phrase.pronoun:
+    if phrase.pronoun or phrase.head == "control" and phrase.modifiers:
         return _the(phrase)
     if phrase.plural:
         return f"their {phrase.bare}" if phrase.owned else phrase.bare
-    return f"their {phrase.label}" if phrase.owned else phrase.label if phrase.head in UNCOUNTED else _a(phrase.label)
+    return f"their {phrase.label}" if phrase.owned else _a(phrase.label) if countable(phrase) else phrase.label if phrase.head in MASS else _the(phrase)
 
 
 def _a(noun: str) -> str:
-    return f"{'an' if noun[:1].lower() in 'aeiou' and not noun.lower().startswith(('use', 'uni', 'one')) else 'a'} {noun}"
+    word = noun.lstrip("\"“").split()[0] if noun.strip("\"“ ") else noun
+    if len(word) > 1 and word.isupper():  # "an RMA", "a PDF"
+        return f"{'an' if word[0] in 'AEFHILMNORSX' else 'a'} {noun}"
+    return f"{'an' if word[:1].lower() in 'aeiou' and not word.lower().startswith(('use', 'uni', 'one')) else 'a'} {noun}"
 
 
 def _join(items: list[str], word: str = "and") -> str:

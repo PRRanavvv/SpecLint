@@ -72,6 +72,12 @@ STATIVE = set(
     reach receive remain require see seem stay support want work expire end leave respond happen depend load decline close show
     arrive bounce pass run go""".split()
 )
+# What things do on their own: "the lamp glows", "payments settle overnight".
+HAPPENS = set(
+    """ascend beep blink boil brake brighten buzz charge chime circle climb cool crawl decrease descend dim disappear drain drift drip drop dry evaporate fade fall flash flicker float flow fly fold freeze glow
+    grow halt heat hover hum idle increase land lapse melt move overheat park pulse reappear reboot recede reload renew reset restart retract return reverse ring rise rotate settle shine sink sleep slide slow
+    spin start stop swing sync tilt travel turn unfold vanish vibrate wake whistle wilt accelerate decelerate synchronize synchronise open close lock unlock run crash change end begin finish""".split()
+)
 # Verbs whose text after them describes the subject: "should feel modern".
 COPULAR = {"feel", "seem", "remain", "stay", "become", "sound", "appear", "look"}
 INTRANSITIVE = set(
@@ -93,6 +99,7 @@ PEOPLE = set(
     player principal professor provider publisher pupil reader receptionist recipient registrar representative requester resident
     reviewer rider secretary seller sender shopper someone staff steward student subscriber supervisor supplier support surgeon
     teacher team teammate technician tenant tester therapist trainer traveller traveler treasurer trustee tutor uploader user
+    hr accountant consultant relative spouse sibling intern paramedic scientist president chief captain attendant
     vendor veterinarian viewer visitor volunteer voter winner worker writer whoever stakeholder""".split()
 )
 NOT_PEOPLE = set(
@@ -104,7 +111,9 @@ NOT_PEOPLE = set(
     chapter charter voucher other another customer-id bumper freezer cooler heater boiler tracker launcher helper chat-bot
     detector projector charger speaker amplifier transmitter transponder conveyor elevator escalator compressor ventilator
     regulator resistor capacitor breaker washer dryer dishwasher toaster blender mixer sprinkler beeper buzzer breathalyzer
-    defibrillator humidifier purifier inverter alternator receiver rotor reactor tractor trailer camcorder""".split()
+    defibrillator humidifier purifier inverter alternator receiver rotor reactor tractor trailer camcorder
+    playlist checklist wishlist shortlist watchlist waitlist allowlist blocklist denylist whitelist blacklist pricelist roster ledger binder
+    wrapper divider shutter ladder scooter helicopter mower hoover cooker dimmer hammer shelter ticker""".split()
 )
 SYSTEM_NOUNS = set(
     """system app application platform site website service server api backend frontend software product tool bot page screen form

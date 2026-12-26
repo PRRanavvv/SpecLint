@@ -14,6 +14,7 @@ from .statements import Statement
 from .words import (
     NOT_PEOPLE,
     NOUN_VERBS,
+    HAPPENS,
     STATIVE,
     SYSTEM_NOUNS,
     VERBS,
@@ -31,6 +32,8 @@ TOKEN = re.compile(r'"[^"]*"|“[^”]*”|\d{1,2}:\d{2}\b|\d{1,3}(?:,\d{3})+(?!
 BE = {"is", "are", "was", "were", "be", "been", "being", "gets"}
 DETERMINERS = {"a", "an", "the", "this", "that", "these", "those", "their", "his", "her", "its", "my", "our", "your", "own", "whose"}
 QUANTIFIERS = {"all", "any", "each", "every", "both", "some", "several", "multiple", "many", "more", "most", "another", "other", "no", "one", "either", "such", "same", "different", "new", "existing", "whole", "entire", "additional", "further", "current"}
+NOT_ROLES = NOT_PEOPLE | SYSTEM_NOUNS | set(NOUN_VERBS)
+EVERYBODY = {"anyone", "anybody", "everyone", "everybody", "nobody", "one"}
 PRONOUNS = {"it", "they", "them", "he", "she", "him", "this", "these", "those", "themselves", "itself", "each other", "one"}
 PREPOSITIONS = {"by", "for", "from", "with", "within", "to", "into", "onto", "in", "on", "at", "between", "during", "via", "through", "using", "without", "over", "under", "per", "as", "above", "below", "across", "against", "about", "than", "like", "toward", "towards", "around", "near", "beyond", "including", "regardless", "based", "outside", "inside", "out", "off", "up", "together", "along", "instead"}
 SUBORDINATORS = {"when", "whenever", "if", "unless", "until", "till", "before", "after", "once", "while", "because", "so", "where", "wherever", "except", "although", "though", "since", "provided", "whether", "even"}
@@ -195,10 +198,28 @@ def noun_phrase(text: str) -> NounPhrase | None:
     return _noun_phrase(_tokens(text), 0)[0]
 
 
+def people_in(text: str) -> tuple[list[NounPhrase], str]:
+    """The people a list starts with, and what follows them: "managers and admins only"."""
+    tokens, found, position = _tokens(text), [], 0
+    while position < len(tokens):
+        phrase, used = _noun_phrase(tokens, position)
+        if not phrase or phrase.pronoun or phrase.limit is not None or not (is_person(phrase.head) or phrase.plural and phrase.head not in NOT_ROLES or phrase.head in EVERYBODY):
+            break
+        found.append(phrase)
+        position = used
+        joined = position
+        while joined < len(tokens) and tokens[joined].lower() in {"and", "or", ","}:
+            joined += 1
+        if joined == position or joined == len(tokens):
+            break
+        position = joined
+    return found, " ".join(tokens[position:])
+
+
 def event_subject(text: str) -> NounPhrase | None:
     """"a session" in "a session expires"; None when the text has no verb, as in "sign-in"."""
     tokens = _tokens(text)
-    found = _find_verb(tokens)
+    found = _find_verb(tokens, plain=False)
     return _noun_phrase(tokens[: found.start], 0)[0] if found and found.start else None
 
 
@@ -221,6 +242,11 @@ def _parse_statement(statement: Statement, context: _Context) -> list[Clause]:
             person = noun_phrase(actor)
             context.person = person
             return [Clause(statement.index, rest, "permission", (person,) if person else (), verb="have", object=wanted, certain=False)]
+
+    if question := re.match(r"^(?P<modal>can|could|may|must|should|will) (?P<rest>.+)$", text, re.I):  # "can users delete their account?"
+        words = _tokens(question.group("rest"))
+        if verb_at := next((at for at in range(1, min(len(words), 5)) if words[at].lower() in VERBS), 0):
+            text = f"{' '.join(words[:verb_at])} {question.group('modal').lower()} {' '.join(words[verb_at:])}"
 
     if wish := re.match(r"^(?:i|we) (?:want|need|would like) (?P<actor>.+?) to (?:be able to )?(?P<rest>\w.+)$", text, re.I):
         text = f"{wish.group('actor')} can {wish.group('rest')}"
@@ -399,8 +425,8 @@ def _simple_clause(text: str, condition: str, statement: Statement, context: _Co
         target = actors[0] if actors else None
         rest = tokens[found.end :]
         verb, rest = _separate_particle(found.verb, rest)
-        agents, only_by, tail_tokens = _agents(rest, context)
-        only_by = only_by or (found.adverb_only and bool(agents))
+        agents, only_by, tail_tokens = _agents(rest, context, found.adverb_only, trailing)
+        only_by = only_by and bool(agents)
         return Clause(
             statement.index, text, force or found.force, tuple(agents), "", only_by, negative, verb, True, target,
             tuple(actors[1:]), " ".join(tail_tokens), condition, certain=bool(target) and found.known, subject=target,
@@ -531,7 +557,41 @@ def _agrees(tokens: list[str], index: int) -> bool:
     return True
 
 
-def _find_verb(tokens: list[str], imperative: bool = False) -> _Verb | None:
+NOT_A_THING = set(
+    """first second third last next previous latest newest oldest largest smallest biggest best worst larger smaller bigger longer shorter higher lower newer older cheaper better worse rest extra available
+    selected remaining following necessary required desired relevant home today tomorrow yesterday tonight anything everything something nothing thing stuff none everywhere anywhere here there half lot default""".split()
+)
+ORDINAL = re.compile(r"(?:\d+(?:st|nd|rd|th)|(?:four|fif|six|seven|eigh|nin|ten|eleven|twelf|hundred|thousand|\w+teen|\w+tie)th)$", re.I)
+LOOKS_LIKE_AN_ADJECTIVE = re.compile(r"(?:[a-z]{3,}(?:ible|ous|less|est)|(?!time|vege|cons)[a-z]{3,}(?<!t)able)$", re.I)
+MASS = set(
+    """ownership control data leave access money cash content feedback information stock time overtime equipment stuff work staff software code traffic food music advice help support space storage bandwidth
+    credit progress inventory luggage baggage furniture homework research evidence knowledge permission consent mail water fuel power energy electricity parking training medication authentication authorization
+    authorisation encryption insurance availability attendance capacity clothing jewellery jewelry merchandise paperwork footage media text history news transport travel sunlight goods""".split()
+)
+
+
+def names_a_thing(phrase: NounPhrase | None) -> bool:
+    """False for "the ninth", "monthly" and "anything", which read badly as the name of what a rule is about."""
+    if not phrase or not phrase.label or not phrase.head or len(phrase.label.split()) > 4 or re.search(r"(?:^|\s)[\d$€£]", phrase.label):
+        return False
+    head = phrase.head.lower()
+    if not re.fullmatch(r"[a-z][a-z'-]+", head) or head in NOT_A_THING | DESCRIBES_IT | ADVERBS | PREPOSITIONS | QUANTIFIERS or ORDINAL.match(head) or LOOKS_LIKE_AN_ADJECTIVE.match(head):
+        return False
+    if head.endswith("ly") and head not in {"family", "reply", "supply", "assembly", "anomaly", "ally", "bully", "belly"}:
+        return False
+    return not (head.endswith("ed") and base_of_participle(head) and head not in {"seed", "feed", "bed", "speed"})
+
+
+def countable(phrase: NounPhrase | None) -> bool:
+    """The text shows that there can be one of them: "recipes", "a recipe", "their recipe", but not "money" or "feedback"."""
+    if not names_a_thing(phrase):
+        return False
+    if re.match(r"(?:an?|one|each|every|another)\b", phrase.text, re.I):
+        return True
+    return phrase.head not in MASS and (phrase.plural or phrase.limit is not None or len(phrase.text.split()) > len(phrase.label.split()))
+
+
+def _find_verb(tokens: list[str], imperative: bool = False, plain: bool = True) -> _Verb | None:
     lowered = [token.lower() for token in tokens]
     refusal = 1 if lowered[:1] in (["never"], ["don't"]) else 2 if lowered[:2] == ["do", "not"] else 0
     if imperative and refusal and lowered[refusal : refusal + 1] and lowered[refusal] in VERBS:  # "never show ads to children"
@@ -548,6 +608,8 @@ def _find_verb(tokens: list[str], imperative: bool = False) -> _Verb | None:
             base = word if word in VERBS else base_of_present(word) or word
             verb, end = _verb_phrase(tokens, index, base)
             return _Verb(index, end, verb, "fact", known=base in VERBS)
+        if word in {"when", "whenever", "if", "unless", "until", "while", "once", "after", "before", "as", "because", "since", "where"} and index > 1 and plain and (alone := _plain_verb(tokens[:index])):
+            return alone  # "the drone returns home when the battery is low"
         if word in {"who", "that", "which", "whose"} and index > 0:
             skip_to = _after_relative(tokens, index)
             continue
@@ -571,7 +633,34 @@ def _find_verb(tokens: list[str], imperative: bool = False) -> _Verb | None:
                 base = word if word in VERBS | {"have", "do"} else base_of_present(word) or singular(word)
                 verb, end = _verb_phrase(tokens, index, base)
                 return _Verb(index, end, verb, "fact", known=base in VERBS | STATIVE)
-    return _compound_verb(tokens) or _distant_verb(tokens)
+    return _compound_verb(tokens) or _distant_verb(tokens) or (_plain_verb(tokens) if plain else None)
+
+
+def _plain_verb(tokens: list[str]) -> _Verb | None:
+    """"The drone returns home", "payments settle overnight": nothing else in the sentence can be the verb."""
+    lowered = [token.lower() for token in tokens]
+    named = bool(lowered) and lowered[0] in DETERMINERS | QUANTIFIERS
+    for index in range(1 + named, min(len(tokens), 6)):
+        word, before = lowered[index], lowered[index - 1]
+        after = lowered[index + 1] if index + 1 < len(tokens) else ""
+        if not word.isalpha() or not before.isalpha() or before in DETERMINERS | PREPOSITIONS | CONJUNCTIONS | QUANTIFIERS | ADVERBS or before in VERBS - set(NOUN_VERBS) and index == 1:
+            continue
+        clear = after in PRONOUNS or after.endswith("ly")  # "users love it", "seats recline automatically"
+        ends = clear or not after or after in PREPOSITIONS | ADVERBS | DETERMINERS | QUANTIFIERS | CONJUNCTIONS | DESCRIBES_IT | {"home", "red", "green", "blue", "north", "south", "east", "west", "away", "back", "forward", "left", "right"} or after[:1].isdigit() or re.match(r"over(?:night|head)", after)
+        if not ends:
+            continue
+        many = is_plural(before)
+        base = next((base for base in (word,) if base in HAPPENS | VERBS or clear and not is_plural(word)), None) if many else next((base for base in _bases(word) if base in HAPPENS), None)
+        if base and (named or many or len(tokens) > 1 and index == 1):
+            return _Verb(index, index + 1, base, "fact")
+        # A verb that no list knows: only after "the", "every" and the like, so that a heading is not read as a sentence.
+        if named and not many and word.endswith("s") and singular(word) != word and not re.search(r"(?:est|ing|al|ive|ic|ous)$", before) and before not in NOT_A_THING | DESCRIBES_IT:
+            return _Verb(index, index + 1, base_of_present(word) or singular(word), "fact", known=False)
+    return None
+
+
+def _bases(word: str) -> list[str]:
+    return [base for base in (word[:-1] if word.endswith("s") else "", word[:-2] if word.endswith("es") else "", f"{word[:-3]}y" if word.endswith("ies") else "") if base]
 
 
 def _compound_verb(tokens: list[str]) -> _Verb | None:
@@ -773,12 +862,12 @@ def _is_last_or_before_preposition(tokens: list[str], token: str) -> bool:
     return index + 1 < len(tokens) and tokens[index + 1].lower() in PREPOSITIONS
 
 
-def _agents(rest: list[str], context: _Context) -> tuple[list[NounPhrase], bool, list[str]]:
+def _agents(rest: list[str], context: _Context, only: bool = False, trailing: str = "") -> tuple[list[NounPhrase], bool, list[str]]:
     lowered = [token.lower() for token in rest]
     for index, word in enumerate(lowered):
         if word != "by" or index + 1 >= len(rest):
             continue
-        only = index > 0 and lowered[index - 1] == "only"
+        only = only or index > 0 and lowered[index - 1] == "only"
         words = rest[index + 1 :]
         if words[0].lower() == "whoever":
             text = " ".join(words)
@@ -789,13 +878,16 @@ def _agents(rest: list[str], context: _Context) -> tuple[list[NounPhrase], bool,
         position = 0
         while position < len(words):
             phrase, used = _noun_phrase(words, position)
-            if not phrase or not context.is_person(phrase):
+            only_ever = only and phrase and phrase.plural and phrase.limit is None and phrase.head not in NOT_ROLES
+            if not phrase or not (context.is_person(phrase) or only_ever):  # "can only be seen by accountants"
                 break
             agents.append(phrase)
             position = used
             while position < len(words) and words[position].lower() in {"and", "or", ","}:
                 position += 1
         if agents:
+            if words[position:] and words[position].lower() == "only" and not trailing and len(words) == position + 1:  # "by admins only"
+                only, position = True, position + 1
             before = rest[: index - 1] if only and index > 0 and lowered[index - 1] == "only" else rest[:index]
             return agents, only, before + words[position:]
     return [], False, rest
@@ -877,12 +969,12 @@ def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]
         words = words[1:]
     if len(words) > 2 and words[-1].lower() in {"types", "formats", "kinds"} and words[0].lower() in {"common", "various", "different", "popular", "standard", "most", "typical", "usual"}:
         words = words[1:-1]
-    if [word.lower() for word in words] in (["fast"], ["well"], ["hard"], ["late"], ["early"], ["correctly"]):
+    if [word.lower() for word in words] in (["home"], ["north"], ["south"], ["east"], ["west"], ["overnight"], ["overhead"], ["red"], ["green"], ["blue"], ["fast"], ["well"], ["hard"], ["late"], ["early"], ["correctly"]):
         return None, start
     if not words or not re.search(r"[A-Za-z]{2,}", words[-1]) and not words[-1].startswith(('"', "“")):
         return None, start
     head = singular(words[-1]).lower()
-    if head in MEASURES and (limit is not None or bounded or quantifier in {"each", "every"} or head not in {"time", "day", "week", "month", "year", "word", "attempt"}):
+    if head in MEASURES and (limit is not None or bounded or quantifier in {"each", "every"} or head == "time" and quantifier == "any" or head not in {"time", "day", "week", "month", "year", "word", "attempt"}):
         return None, start
     shown = [word if re.search(r"[A-Z]", word[1:]) or (position > 0 or index > 1) and word[0].isupper() and start + position > 0 else word.lower() for position, word in enumerate(words)]
     shown[-1] = singular(shown[-1])

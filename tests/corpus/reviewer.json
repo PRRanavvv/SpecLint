@@ -607,5 +607,114 @@
    "actor": "resident",
    "object": "front door"
   }
+ },
+ {
+  "id": "rv-11-salaries",
+  "title": "Salaries",
+  "quality": "bad",
+  "spec": "Salaries are visible only to HR. Every employee can see the salary of their team members.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-11-notes",
+  "title": "Medical notes",
+  "quality": "bad",
+  "spec": "Medical notes can only be seen by doctors. Receptionists can read medical notes.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-11-papers",
+  "title": "Exam papers",
+  "quality": "bad",
+  "spec": "Exam papers are available to examiners only. Students can download exam papers.",
+  "expect": [
+   "contradiction",
+   "failure"
+  ]
+ },
+ {
+  "id": "rv-11-payslips",
+  "title": "Payslips",
+  "quality": "bad",
+  "spec": "Access to payslips is restricted to accountants. Managers can view payslips.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-11-grades",
+  "title": "Grades",
+  "quality": "good",
+  "spec": "Grades are visible only to teachers. Students can see their own grades.",
+  "expect": []
+ },
+ {
+  "id": "rv-11-door-code",
+  "title": "Door code",
+  "quality": "good",
+  "spec": "The door code is visible to the guest only after check-in. Guests can see the door code.",
+  "expect": []
+ },
+ {
+  "id": "rv-11-drone",
+  "title": "Drone",
+  "quality": "good",
+  "spec": "The drone returns home when the battery is low.",
+  "expect": [],
+  "reading": {
+   "actor": "drone",
+   "object": null
+  }
+ },
+ {
+  "id": "rv-11-payments",
+  "title": "Payouts",
+  "quality": "good",
+  "spec": "Payments settle overnight.",
+  "expect": [],
+  "reading": {
+   "actor": "payment",
+   "object": null
+  }
+ },
+ {
+  "id": "rv-11-kettle",
+  "title": "Kettle",
+  "quality": "good",
+  "spec": "The kettle whistles when the water boils.",
+  "expect": [],
+  "reading": {
+   "actor": "kettle",
+   "object": null
+  }
+ },
+ {
+  "id": "rv-11-ninth",
+  "title": "Extra player",
+  "quality": "bad",
+  "spec": "Players can add a ninth.",
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "data_constraints"
+  ]
+ },
+ {
+  "id": "rv-11-money",
+  "title": "Top up",
+  "quality": "bad",
+  "spec": "Members can add money.",
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "data_constraints",
+   "security"
+  ]
  }
 ]

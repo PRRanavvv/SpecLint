@@ -38,7 +38,7 @@ class Result:
         if not wanted:
             return None
         found = read_actor_and_object(self.report)
-        return all(_same_noun(found[part], value) for part, value in wanted.items())
+        return all(found[part] is None if value is None else _same_noun(found[part], value) for part, value in wanted.items())
 
 
 def spec_text(spec: dict) -> str:
