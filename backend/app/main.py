@@ -124,12 +124,21 @@ if STATIC_PATH.exists():
     app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")
 
 
-@app.get("/")
-def index() -> FileResponse:
-    index_path = STATIC_PATH / "index.html"
-    if not index_path.exists():
+def page(name: str) -> FileResponse:
+    path = STATIC_PATH / name
+    if not path.exists():
         raise HTTPException(status_code=404, detail="Frontend static files are missing.")
-    return FileResponse(index_path)
+    return FileResponse(path)
+
+
+@app.get("/", include_in_schema=False)
+def landing() -> FileResponse:
+    return page("landing.html")
+
+
+@app.get("/app", include_in_schema=False)
+def tool() -> FileResponse:
+    return page("index.html")
 
 
 @app.get("/api/health")

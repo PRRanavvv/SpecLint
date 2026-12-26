@@ -13,18 +13,20 @@ from scripts.set_addresses import set_addresses
 ROOT = Path(__file__).parents[1]
 VERCEL = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8")) if (ROOT / "vercel.json").exists() else {}
 PAGE = (STATIC_PATH / "index.html").read_text(encoding="utf-8")
+LANDING = (STATIC_PATH / "landing.html").read_text(encoding="utf-8")
 
 
 def assets():
-    """Every address of its own that the page or its styles ask for."""
-    styles = (STATIC_PATH / "styles.css").read_text(encoding="utf-8")
-    return sorted({path.split("?")[0] for path in re.findall(r'(?:src|href)="(/[^"]*)"', PAGE) + re.findall(r'url\("(/[^"]+)"\)', styles)})
+    """Every file of its own that the pages or their styles ask for."""
+    styles = "".join((STATIC_PATH / name).read_text(encoding="utf-8") for name in ("styles.css", "landing.css"))
+    return sorted({path.split("?")[0] for path in re.findall(r'(?:src|href)="(/static/[^"]*)"', PAGE + LANDING) + re.findall(r'url\("(/[^"]+)"\)', styles)})
 
 
-def test_vercel_serves_the_page_at_the_root_and_every_asset_it_asks_for():
+def test_vercel_serves_the_landing_page_the_tool_and_every_asset_they_ask_for():
     published = ROOT / VERCEL["outputDirectory"]
-    assert VERCEL["rewrites"] == [{"source": "/", "destination": "/static/index.html"}]
-    assert (published / "static" / "index.html").exists()
+    assert VERCEL["rewrites"] == [{"source": "/", "destination": "/static/landing.html"}, {"source": "/app", "destination": "/static/index.html"}]
+    for rewrite in VERCEL["rewrites"]:
+        assert (published / rewrite["destination"].lstrip("/")).is_file()
     for path in assets():
         assert (published / path.lstrip("/")).is_file(), path
 
@@ -34,9 +36,9 @@ def test_vercel_publishes_only_the_page_and_builds_nothing():
     assert [item.name for item in (ROOT / VERCEL["outputDirectory"]).iterdir()] == ["static"]
 
 
-def test_fastapi_serves_the_same_page_and_assets():
+def test_fastapi_serves_the_same_pages_and_assets():
     with TestClient(app) as client:
-        assert client.get("/").text == PAGE
+        assert (client.get("/").text, client.get("/app").text) == (LANDING, PAGE)
         for path in assets():
             assert client.get(path).status_code == 200, path
 

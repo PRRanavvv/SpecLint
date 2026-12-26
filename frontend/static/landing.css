@@ -1,0 +1,202 @@
+@font-face {
+  font-family: "Gabarito";
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("/static/fonts/Gabarito-Latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fonts/AtkinsonHyperlegibleNext-Latin.woff2") format("woff2");
+}
+
+/* Arial, resized to take the same space, so nothing moves when the real fonts arrive. */
+@font-face {
+  font-family: "Gabarito fallback";
+  font-weight: 400 900;
+  src: local("Arial Bold"), local("Roboto Bold"), local("Arial");
+  size-adjust: 93.9%;
+  ascent-override: 100.1%;
+  descent-override: 27.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Atkinson fallback";
+  src: local("Arial"), local("Roboto");
+  size-adjust: 99.2%;
+  ascent-override: 98.8%;
+  descent-override: 32.3%;
+  line-gap-override: 0%;
+}
+
+:root {
+  color-scheme: light;
+  --page: #f6f9ff;
+  --surface: #ffffff;
+  --ink: #1b2559;
+  --muted: #55608a;
+  --action: #2f4bd8;
+  --action-hover: #2238ad;
+  --on-action: #ffffff;
+  --rule: #c5d3f2;
+  --marker: #ffe27a;
+  --on-marker: #1b2559;
+  --margin-line: #d9364a;
+  --heading: "Gabarito", "Gabarito fallback", sans-serif;
+  --text: "Atkinson Hyperlegible Next", "Atkinson fallback", sans-serif;
+
+  /* The red line stands at --line from the left edge of the page. Everything lines up with it. */
+  --edge: 20px;
+  --line: 20px;
+  --gap: 20px;
+  --written: 28px;
+  --pitch: 44px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #141b3d;
+  --surface: #1c2550;
+  --ink: #eef2ff;
+  --muted: #aeb9e3;
+  --action: #9db0ff;
+  --action-hover: #bccaff;
+  --on-action: #141b3d;
+  --rule: #38447c;
+}
+
+@media (min-width: 900px) {
+  :root {
+    --edge: 32px;
+    --line: 288px;
+    --gap: 36px;
+    --written: 32px;
+    --pitch: 48px;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --edge: 64px;
+    --line: 384px;
+    --gap: 44px;
+    --written: 40px;
+    --pitch: 56px;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 18px/28px var(--text); }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2 { font-family: var(--heading); text-wrap: balance; }
+a { color: var(--action); text-underline-offset: 4px; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 3px; border-radius: 2px; }
+main:focus { outline: none; }
+::selection { background: var(--action); color: var(--on-action); }
+
+.skip { position: absolute; left: var(--edge); top: -80px; z-index: 1; padding: 12px 16px; background: var(--surface); }
+.skip:focus { top: 8px; }
+
+/* The page and its margin line */
+
+.page { position: relative; max-width: 1440px; min-height: 100vh; margin: 0 auto; padding-bottom: 160px; }
+.page::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--line); width: 2px; background: var(--margin-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; min-height: 72px; padding: 0 var(--edge) 0 calc(var(--line) + var(--gap)); }
+.name { color: var(--ink); font: 700 24px/44px var(--heading); text-decoration: none; }
+.top-links { display: flex; align-items: center; gap: 12px; }
+.top-links a { padding: 8px; color: var(--ink); }
+.theme { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+
+.hero, .result { padding: 0 var(--edge) 0 calc(var(--line) + var(--gap)); }
+
+/* Hero */
+
+.hero { padding-top: 28px; }
+/* On a phone the first line, "Let's just add", fills the width. */
+h1 { margin-left: -0.03em; font-weight: 800; font-size: clamp(40px, calc((100vw - 60px) / 5.75), 96px); line-height: 0.96; letter-spacing: -0.02em; }
+.lead { max-width: 34em; margin-top: 24px; font-size: 20px; line-height: 30px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 28px; }
+.button { display: inline-flex; align-items: center; min-height: 52px; padding: 0 20px; border-radius: 8px; background: var(--action); color: var(--on-action); font-weight: 700; text-decoration: none; transition: background-color 120ms; }
+.button:hover { background: var(--action-hover); }
+.quiet { padding: 10px 0; font-size: 17px; font-weight: 600; }
+.note { margin-top: 12px; color: var(--muted); font-size: 17px; line-height: 26px; }
+
+/* The feature, on ruled lines, with its questions in the margin */
+
+.sheet { margin-top: 48px; scroll-margin-top: 24px; }
+.row { padding: 0 var(--edge) 0 calc(var(--line) + var(--gap)); }
+.row + .row { margin-top: 40px; }
+.row-heads h2, .row-heads p { font: 700 17px/26px var(--text); }
+.row-heads p { display: none; }
+.row-heads + .row { margin-top: 10px; }
+/* The text stands on the lines: --base is just under its baseline. */
+.feature { --base: calc(var(--pitch) / 2 + 0.42em); font-size: var(--written); line-height: var(--pitch); background: repeating-linear-gradient(transparent 0 var(--base), var(--rule) var(--base) calc(var(--base) + 1px), transparent calc(var(--base) + 1px) var(--pitch)); }
+.asks { display: grid; align-content: start; gap: 14px; margin-top: 16px; }
+.asks li { font-weight: 500; line-height: 26px; text-wrap: pretty; }
+
+mark { background: linear-gradient(90deg, var(--marker) 48%, transparent 48%) 0 62% / 210% 78% no-repeat; color: var(--on-marker); }
+
+@media (min-width: 900px) {
+  h1 { font-size: clamp(88px, 8.9vw, 128px); }
+  .name { position: absolute; left: var(--edge); }
+  .top { justify-content: flex-end; }
+  .row { display: grid; grid-template-columns: calc(var(--line) - var(--edge) - 28px) minmax(0, 1fr); column-gap: calc(28px + var(--gap)); padding-left: var(--edge); }
+  .row > :first-child { grid-area: 1 / 2; }
+  .row > :last-child { grid-area: 1 / 1; }
+  .row-heads p { display: block; }
+  /* One empty line for every question: the answers still to be written. */
+  .feature { align-self: start; padding-bottom: calc(var(--pitch) * var(--asks)); }
+  .asks { margin-top: calc(var(--pitch) / 2 - 6px); }
+  .actions { column-gap: 28px; }
+  .button { padding: 0 24px; }
+}
+
+/* What it adds up to */
+
+.result { margin-top: 72px; }
+.result h2 { max-width: 14em; font-weight: 800; font-size: clamp(36px, 5vw, 64px); line-height: 1.04; letter-spacing: -0.015em; }
+.result p { max-width: 36em; margin-top: 20px; }
+.on-lines { display: none; }
+
+@media (min-width: 900px) {
+  .result { display: grid; grid-template-columns: calc(var(--line) - var(--edge) - 28px) minmax(0, 1fr); column-gap: calc(28px + var(--gap)); padding-left: var(--edge); }
+  .result h2, .result p { grid-column: 2; }
+  .result .note { grid-area: 1 / 1 / 3; margin-top: 12px; }
+  .on-lines { display: block; margin-top: 12px; }
+}
+
+/* The page's one scroll animation: a phrase is marked, and its questions settle in the margin.
+   The questions can be read all the time. Without support, or with reduced motion, everything is already in place. */
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+
+  @supports (animation-timeline: view()) and (background-clip: text) {
+    .row + .row + .row .feature { view-timeline: --sentence; }
+    .row + .row + .row mark {
+      background:
+        linear-gradient(90deg, var(--on-marker) 48%, var(--ink) 48%) 0 0 / 210% 100% no-repeat text,
+        linear-gradient(90deg, var(--marker) 48%, transparent 48%) 0 62% / 210% 78% no-repeat;
+      color: transparent;
+      animation: mark linear both;
+      animation-timeline: --sentence;
+      animation-range: cover 12% cover 26%;
+    }
+    .row + .row + .row mark + mark { animation-range: cover 19% cover 33%; }
+    .row + .row + .row .asks li { animation: settle linear both; animation-timeline: view(); animation-range: cover 8% cover 22%; }
+  }
+
+  @keyframes mark { from { background-position: 100% 0, 100% 62%; } }
+  @keyframes settle { from { color: var(--muted); transform: translateY(14px); } }
+}
+
+@media (forced-colors: active) {
+  mark { background: Mark !important; color: MarkText !important; animation: none !important; }
+}

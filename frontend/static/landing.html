@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SpecLint: see what a feature idea leaves undecided</title>
+    <meta name="description" content="Write a feature idea in a few sentences and see what you still have to decide, so you can keep it, shrink it or drop it. Free, no account needed." />
+    <script>
+      (() => {
+        // Share links made before this page existed point here. They open in the tool.
+        const openShared = () => {
+          if (/^#(analysis|spec)=/.test(location.hash)) location.replace(`/app${location.hash}`);
+        };
+        openShared();
+        addEventListener("hashchange", openShared);
+
+        let theme = null;
+        try {
+          theme = localStorage.getItem("speclint-stone-theme");
+        } catch {
+          // Storage is blocked, so follow the system.
+        }
+        if (theme !== "dark" && theme !== "light") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/static/fonts/Gabarito-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/static/fonts/AtkinsonHyperlegibleNext-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/static/landing.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <div class="page">
+      <header class="top">
+        <a class="name" href="/">SpecLint</a>
+        <div class="top-links">
+          <a href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
+          <button id="themeToggle" class="theme" type="button" aria-label="Switch between light and dark" hidden>
+            <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5" />
+              <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <section class="hero">
+          <h1>Let’s just add a group chat.</h1>
+          <p class="lead">Write your feature idea in a few sentences. SpecLint shows what you still have to decide, so you can keep it, shrink it or drop it.</p>
+          <div class="actions">
+            <a class="button" href="/app">Check a feature</a>
+            <a class="quiet" href="#example">See what it finds</a>
+          </div>
+          <p class="note">Free. No account needed.</p>
+        </section>
+
+        <section id="example" class="sheet" aria-labelledby="exampleTitle">
+          <div class="row row-heads">
+            <h2 id="exampleTitle">The idea, written down</h2>
+            <p>Still to decide</p>
+          </div>
+        <!-- example -->
+        <div class="row">
+          <p class="feature" style="--asks: 2">Students can <mark>create a group chat</mark> for their project.</p>
+          <ul class="asks">
+            <li>What happens if the group chat can’t be created?</li>
+            <li>What makes a group chat invalid, a duplicate or too large?</li>
+          </ul>
+        </div>
+        <div class="row">
+          <p class="feature" style="--asks: 4"><mark>Anyone in the group</mark> can add or <mark>remove people</mark>.</p>
+          <ul class="asks">
+            <li>Which people can remove the people, and which cannot?</li>
+            <li>Who cannot be removed?</li>
+            <li>What happens to the removed person and to what they created?</li>
+            <li>How would you find out who removed the people, or stop someone misusing it?</li>
+          </ul>
+        </div>
+        <div class="row">
+          <p class="feature" style="--asks: 1">Messages should load <mark>fast</mark>.</p>
+          <ul class="asks">
+            <li>What does ‘fast’ mean here?</li>
+          </ul>
+        </div>
+        <!-- /example -->
+        </section>
+
+        <section class="result">
+          <h2><!-- count -->Three sentences, seven things to decide.<!-- /count --></h2>
+          <p>That isn’t a verdict on the idea. It’s what the three sentences leave open, so you can see how much there is to settle before anyone starts building.</p>
+          <p class="note">This is a real check of these three sentences. The questions are SpecLint’s own words. <span class="on-lines">Each empty line is an answer that still has to be written.</span></p>
+        </section>
+      </main>
+    </div>
+    <script src="/static/landing.js" defer></script>
+  </body>
+</html>
