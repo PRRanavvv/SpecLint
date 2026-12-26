@@ -21,7 +21,7 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/static/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/static/styles.css?v=tabs-1" />
+    <link rel="stylesheet" href="/static/styles.css?v=launch-1" />
   </head>
   <body>
     <a class="skip" href="#results">Skip to results</a>
@@ -94,15 +94,15 @@
 
         <section id="results" class="results" aria-label="Results" tabindex="-1">
           <div id="noResults" class="no-results">
-            <h2>Reading the example</h2>
-            <p>The score and the issues appear here in a moment.</p>
+            <h2>No results yet</h2>
+            <p>Paste a spec or pick an example, then press Analyze.</p>
           </div>
           <div id="report" hidden>
             <div class="verdict">
               <p class="score"><span id="scoreValue"></span><span class="hidden-label"> out of 100</span></p>
               <p id="settledText" class="settled" hidden></p>
               <div>
-                <h2 id="verdictText"></h2>
+                <h2><span id="verdictText"></span> <span id="sampleNote" class="stale" hidden>Sample report</span></h2>
                 <p id="summaryText"></p>
                 <p id="settledHint" hidden></p>
               </div>
@@ -180,6 +180,7 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="announcer" class="hidden-label" role="status" aria-live="polite"></div>
     <script src="/static/config.js"></script>
-    <script src="/static/app.js?v=tabs-1" type="module"></script>
+    <script src="/static/sample.js"></script>
+    <script src="/static/app.js?v=launch-1" type="module"></script>
   </body>
 </html>

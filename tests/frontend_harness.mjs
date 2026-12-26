@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 
-const { steps, storage = {}, blocked = false, hash = "", replies = {} } = JSON.parse(readFileSync(0, "utf8"));
+const { steps, storage = {}, blocked = false, hash = "", replies = {}, page = {} } = JSON.parse(readFileSync(0, "utf8"));
 
 const elements = new Map();
 const written = []; // everything that reaches innerHTML
@@ -43,17 +43,42 @@ async function fetch(url, options = {}) {
   return { ok: status < 400, status, json: async () => structuredClone(body) };
 }
 
-const window = { localStorage, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: () => 0, clearTimeout() {}, cancelAnimationFrame() {}, requestAnimationFrame() {}, scrollBy() {} };
+// The page's own timers only run when a step calls `await tick(milliseconds)`.
+const timers = new Map();
+let clock = 0;
+let lastTimer = 0;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function tick(milliseconds) {
+  const end = clock + milliseconds;
+  await settle();
+  for (;;) {
+    const [id, timer] = [...timers].filter(([, { at }]) => at <= end).sort(([, one], [, two]) => one.at - two.at)[0] || [];
+    if (!timer) break;
+    timers.delete(id);
+    clock = timer.at;
+    timer.run();
+    await settle();
+  }
+  clock = end;
+}
+const window = { localStorage, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: (run, wait = 0) => { timers.set(++lastTimer, { run, at: clock + wait }); return lastTimer; }, clearTimeout: (id) => timers.delete(id), cancelAnimationFrame() {}, requestAnimationFrame() {}, scrollBy() {} };
 const context = vm.createContext({
   window, localStorage, fetch, crypto: webcrypto, console, URL, Blob, TextEncoder, TextDecoder, btoa, atob, performance, setTimeout,
   document: { querySelector: find, querySelectorAll: () => [], body: element("body"), documentElement: element("html"), createElement: element },
   location: { hash, origin: "https://speclint.example", pathname: "/" },
   history: { replaceState: (_, __, address) => addresses.push(address) },
-  navigator: { clipboard: { writeText: async (text) => copied.push(text) } },
+  AbortController, tick,
+  navigator: { onLine: true, clipboard: { writeText: async (text) => copied.push(text) } },
   FormData: class { constructor(form) { this.form = form; } get(name) { return this.form[name]; } },
   out: {}, replies, requests, copied, written, addresses, stored, find,
 });
 for (const name of ["strictnessSelect", "domainSelect"]) find(`#${name}`).value = name === "strictnessSelect" ? "balanced" : "general";
+// What the visitor's browser has in the form when the script starts: the page's own text, unless a test says otherwise.
+const html = readFileSync(new URL("../frontend/static/index.html", import.meta.url), "utf8");
+find("#specInput").value = html.match(/<textarea id="specInput"[^>]*>([^]*?)<\/textarea>/)[1];
+find("#titleInput").value = html.match(/id="titleInput"[^>]*value="([^"]*)"/)[1];
+for (const [selector, value] of Object.entries(page)) find(selector).value = value;
+vm.runInContext(readFileSync(new URL("../frontend/static/sample.js", import.meta.url), "utf8"), context);
 vm.runInContext(readFileSync(new URL("../frontend/static/app.js", import.meta.url), "utf8"), context);
 await new Promise((resolve) => setTimeout(resolve, 20)); // the page's own first load
 await vm.runInContext(`(async () => { ${steps} })()`, context);

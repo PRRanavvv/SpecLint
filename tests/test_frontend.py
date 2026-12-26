@@ -23,7 +23,7 @@ KEY = "workspace-header"
 
 
 def run(steps, replies=None, **page):
-    served = {"POST /api/analyze": {"body": REPORT}, "GET /api/examples": {"body": []}, **(replies or {})}
+    served = {"POST /api/analyze": {"body": REPORT}, "GET /api/health": {"body": {"status": "ok", "app": "SpecLint"}}, **(replies or {})}
     result = subprocess.run(
         ["node", str(HERE / "frontend_harness.mjs")], input=json.dumps({"steps": steps, "replies": served, **page}),
         capture_output=True, text=True, encoding="utf-8", timeout=30,
@@ -70,7 +70,7 @@ def test_the_key_is_random_kept_and_sent_only_as_a_header():
 
 def test_requests_that_need_no_key_do_not_carry_it():
     out = run("out.requests = requests;")
-    assert "X-SpecLint-Workspace" not in next(request for request in out["requests"] if "examples" in request["url"])["headers"]
+    assert "X-SpecLint-Workspace" not in next(request for request in out["requests"] if "health" in request["url"])["headers"]
 
 
 def test_a_damaged_key_is_replaced():
@@ -81,7 +81,7 @@ def test_a_damaged_key_is_replaced():
 def test_blocked_storage_keeps_one_key_for_the_session():
     form = "await saveDecision(state.report.issues[0].id, {owner: 'Priya', decisionNote: 'Ask first'});"
     out = run(START + form + "out.requests = requests; out.decided = decisionRecords(state.report.issues).length;", {"POST /api/decisions": {"body": record("decisions")}}, blocked=True)
-    keys = {request["headers"].get("X-SpecLint-Workspace") for request in out["requests"] if "examples" not in request["url"]}
+    keys = {request["headers"].get("X-SpecLint-Workspace") for request in out["requests"] if "health" not in request["url"]}
     assert len(keys) == 1 and re.fullmatch("[0-9a-f]{64}", keys.pop())
     assert out["decided"] == 1
 

@@ -8,12 +8,17 @@ const API_BASE_URL = (window.SPECLINT_CONFIG?.apiBaseUrl || "").replace(/\/$/, "
 const SHORTEST_SPEC = 20;
 const LONGEST_SPEC = 12000;
 const LONGEST_REWRITE = 12100; // a rewrite of the longest spec has to fit back in
-const WAKING_AFTER_MS = 4000;
+const SAMPLE = window.SPECLINT_SAMPLE; // written by scripts/build_sample.py
+const SAY_WAKING_AFTER_MS = 1000; // a server that is up answers sooner than this
+const SLOW_RUN_MS = 4000;
+const STOP_WAITING_AFTER_MS = 90000;
+const KNOCK_AGAIN_MS = 2000;
+const KNOCK_LIMIT_MS = 30000;
 let sessionWorkspaceKey = null;
 
 const state = {
   report: null,
-  examples: [],
+  examples: SAMPLE.examples,
   history: loadHistory(),
   suppressions: loadSuppressions(),
   decisions: loadDecisions(),
@@ -31,7 +36,11 @@ const state = {
   analysisRequestId: 0,
   sharedReadOnly: false,
   ownRecords: null,
+  waking: false, // the visitor has been told the server is starting
+  retry: null, // how to run again what could not be run
 };
+
+const server = { awake: false, waking: null, timer: 0 };
 
 const strictnessCopy = {
   lenient: "Lenient takes a quarter off every penalty.",
@@ -63,6 +72,7 @@ const els = {
   settledText: document.querySelector("#settledText"),
   settledHint: document.querySelector("#settledHint"),
   verdictText: document.querySelector("#verdictText"),
+  sampleNote: document.querySelector("#sampleNote"),
   summaryText: document.querySelector("#summaryText"),
   ledger: document.querySelector("#ledger"),
   rubricText: document.querySelector("#rubricText"),
@@ -292,9 +302,53 @@ async function api(path, options = {}) {
     const payload = await response.json().catch(() => ({}));
     const error = new Error(typeof payload.detail === "string" ? payload.detail : `Request failed: ${response.status}`);
     error.status = response.status;
+    error.retryAfter = Number(payload.retry_after) || 60;
     throw error;
   }
   return response.json();
+}
+
+// A sleeping free server holds the first request, or refuses it, until it has started. This asks until it answers.
+// Every call starts the 90 seconds again, so they count from the last time someone began to wait.
+function wake() {
+  window.clearTimeout(server.timer);
+  server.waking ??= new Promise((resolve) => {
+    server.end = (awake) => {
+      window.clearTimeout(server.timer);
+      server.awake = awake;
+      server.waking = null;
+      server.end = null;
+      resolve(awake);
+    };
+    knock(server.end);
+  });
+  server.timer = window.setTimeout(() => server.end?.(false), STOP_WAITING_AFTER_MS);
+  return server.waking;
+}
+
+async function knock(end) {
+  const isUp = await answers();
+  if (server.end !== end) return; // nobody waits for this any more
+  if (isUp) end(true);
+  else window.setTimeout(() => server.end === end && knock(end), KNOCK_AGAIN_MS);
+}
+
+// No extra headers, so the browser needs no permission request first: a sleeping server would refuse that.
+async function answers() {
+  const limit = new AbortController();
+  const timer = window.setTimeout(() => limit.abort(), KNOCK_LIMIT_MS);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/health`, { signal: limit.signal });
+    return response.ok && (await response.json()).app === "SpecLint";
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function isAsleep(error) {
+  return !error.status || [502, 503, 504].includes(error.status);
 }
 
 function normalizeSuppression(record) {
@@ -450,8 +504,7 @@ function currentSpecText() {
   return els.specInput.value.trim();
 }
 
-async function loadExamples() {
-  state.examples = await api("/api/examples");
+function renderExamples() {
   els.exampleSelect.innerHTML =
     `<option value="">Your own spec</option>` +
     state.examples
@@ -466,9 +519,10 @@ function renderExampleChoice() {
   els.exampleSelect.value = index < 0 ? "" : String(index);
 }
 
-function showStatus(title, text = "") {
+function showStatus(title, text = "", canRetry = false) {
+  const retryButton = canRetry ? `<button class="btn btn-main" type="button" data-retry>Retry</button>` : "";
   const undoButton = state.replaced ? `<button class="btn" type="button" data-undo>Undo</button>` : "";
-  els.editorStatus.innerHTML = `<p><strong>${escapeHtml(title)}</strong> ${escapeHtml(text)}</p>${undoButton}`;
+  els.editorStatus.innerHTML = `<p><strong>${escapeHtml(title)}</strong> ${escapeHtml(text)}</p>${undoButton}${retryButton}`;
   els.editorStatus.hidden = false;
 }
 
@@ -478,8 +532,9 @@ function hideStatus() {
 }
 
 // The message goes in the editor. The last results stay where they are.
-function showProblem(title, text) {
-  showStatus(title, state.report ? `${text} The results shown are from your last run.` : text);
+function showProblem(title, text, canRetry = false) {
+  const shown = isSample() ? "The results shown are the sample." : "The results shown are from your last run.";
+  showStatus(title, state.report ? `${text} ${shown}` : text, canRetry);
   if (!state.report) renderNoResults();
 }
 
@@ -489,7 +544,9 @@ const problems = {
     "This doesn't read as a requirement yet",
     'Say who does what. For example: "Patients can cancel an appointment until 24 hours before it starts."',
   ],
-  offline: ["Can't reach the analyzer", "Your spec is safe here. Check your connection, then press Analyze again."],
+  unreachable: ["Can't reach the analyzer", "Your spec is safe here. Check your connection, then try again.", true],
+  offline: ["You're offline", "Your spec is safe here. Try again when you're connected.", true],
+  asleep: ["The analyzer isn't answering", "Your spec is safe here. It may still be starting.", true],
   broken: ["The analyzer hit a problem", "Your spec is safe here. Try again in a moment."],
 };
 
@@ -506,26 +563,25 @@ function problemWith(specText) {
 }
 
 function problemFrom(error) {
-  if (!error.status) return problems.offline;
+  if (!error.status) return problems.unreachable;
+  if (error.status === 429) return ["You've reached the limit for now", `Your spec is safe here. Try again in ${plural(error.retryAfter, "second")}.`, true];
   if (error.status === 422) return problems.unclear;
   if (error.status === 413) return ["This spec is too large", "Analyze one feature at a time."];
   return problems.broken;
 }
 
-function setAnalyzing(isAnalyzing) {
+// `slowAfter` is how long a run may take before the page says that the server is starting.
+function setAnalyzing(isAnalyzing, slowAfter = SLOW_RUN_MS) {
   els.results.setAttribute("aria-busy", String(isAnalyzing));
   els.analyzeButton.textContent = isAnalyzing ? "Analyzing" : "Analyze";
   window.clearTimeout(setAnalyzing.timer);
-  if (isAnalyzing) {
-    setAnalyzing.timer = window.setTimeout(
-      () =>
-        showStatus(
-          "Waking the analyzer",
-          "The free server sleeps when idle and can take about a minute to start. Your spec will run as soon as it's up.",
-        ),
-      WAKING_AFTER_MS,
-    );
-  }
+  state.waking = false;
+  if (isAnalyzing) setAnalyzing.timer = window.setTimeout(showWaking, slowAfter);
+}
+
+function showWaking() {
+  state.waking = true;
+  showStatus("Waking the analyzer, this can take about a minute", "Your spec stays here and runs as soon as it's ready.");
 }
 
 function readOnlyBlocked() {
@@ -552,8 +608,10 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-async function analyze({ recordHistory = true, focusResult = true, replaced = "" } = {}) {
+async function analyze(options = {}) {
+  const { recordHistory = true, focusResult = true, replaced = "", isSecondTry = false } = options;
   leaveSharedView();
+  state.retry = options;
   const title = els.titleInput.value.trim() || "Untitled spec";
   const specText = currentSpecText();
   const problem = problemWith(specText);
@@ -562,7 +620,7 @@ async function analyze({ recordHistory = true, focusResult = true, replaced = ""
   if (problem) {
     setAnalyzing(false);
     showProblem(...problem);
-    return;
+    return undefined;
   }
   if (!state.preserveSourceForNextRun) {
     state.sourceSpecText = specText;
@@ -578,12 +636,22 @@ async function analyze({ recordHistory = true, focusResult = true, replaced = ""
   const showDone = () => (replaced && state.replaced ? showStatus(replaced) : hideStatus());
   showDone();
   renderExampleChoice();
+  if (!server.awake) {
+    setAnalyzing(true, SAY_WAKING_AFTER_MS);
+    const isOffline = navigator.onLine === false;
+    const awake = !isOffline && (await wake());
+    if (requestId !== state.analysisRequestId) return undefined;
+    setAnalyzing(false);
+    if (awake) return analyze(options); // reads the editor again, so nothing typed meanwhile is lost
+    showProblem(...(isOffline ? problems.offline : problems.asleep));
+    return undefined;
+  }
   setAnalyzing(true);
   try {
     const report = await api("/api/analyze", { method: "POST", body: JSON.stringify(request) });
-    if (requestId !== state.analysisRequestId) return;
+    if (requestId !== state.analysisRequestId) return undefined;
     await Promise.all([hydrateSuppressions(report), hydrateDecisions(report)]);
-    if (requestId !== state.analysisRequestId) return;
+    if (requestId !== state.analysisRequestId) return undefined;
     state.report = report;
     if (recordHistory) addHistory(report, specText);
     state.analyzedSpecText = specText;
@@ -596,7 +664,11 @@ async function analyze({ recordHistory = true, focusResult = true, replaced = ""
     els.announcer.textContent = `${verdictLabel(report.verdict)}. ${report.score} out of 100. ${issueCountText()}.`;
     if (focusResult) showResults(Boolean(replaced));
   } catch (error) {
-    if (requestId !== state.analysisRequestId) return;
+    if (requestId !== state.analysisRequestId) return undefined;
+    if (isAsleep(error) && !isSecondTry) {
+      server.awake = false;
+      return analyze({ ...options, isSecondTry: true });
+    }
     showProblem(...problemFrom(error));
   } finally {
     if (requestId === state.analysisRequestId) {
@@ -604,6 +676,11 @@ async function analyze({ recordHistory = true, focusResult = true, replaced = ""
       setAnalyzing(false);
     }
   }
+  return undefined;
+}
+
+function retry() {
+  return analyze({ ...state.retry, isSecondTry: false });
 }
 
 // A changed setting only means something as a new result.
@@ -621,10 +698,12 @@ function onSpecInput() {
   renderExampleChoice();
   const problem = problemWith(currentSpecText());
   if (problem && currentSpecText().length > LONGEST_REWRITE) showProblem(...problem);
+  else if (state.waking) showWaking();
 }
 
 function onTitleInput() {
   forgetReplaced();
+  if (state.waking) showWaking();
 }
 
 function forgetReplaced() {
@@ -717,6 +796,7 @@ function renderReport() {
   els.report.hidden = false;
   els.scoreValue.textContent = String(report.score);
   els.verdictText.textContent = verdictLabel(report.verdict);
+  els.sampleNote.hidden = !isSample();
   els.summaryText.textContent = summaryText(report);
   renderSettled(report.issues);
   renderLedger(report);
@@ -728,6 +808,19 @@ function renderReport() {
   revealMark();
   renderTabs();
   releasePlace();
+}
+
+// The page opens with a finished report, so there is something to read while the server wakes.
+function showSample() {
+  state.report = SAMPLE.report;
+  state.sourceSpecText = currentSpecText();
+  state.analyzedSpecText = currentSpecText();
+  openWorstIssue();
+  renderReport();
+}
+
+function isSample() {
+  return state.report === SAMPLE.report;
 }
 
 // The server's summary counts what it found. Once something is settled, count what is left.
@@ -1968,6 +2061,7 @@ document.body.addEventListener("keydown", (event) => {
 els.clearButton.addEventListener("click", clearSpec);
 els.editorStatus.addEventListener("click", (event) => {
   if (event.target.closest("[data-undo]")) undo();
+  if (event.target.closest("[data-retry]")) retry();
 });
 els.titleInput.addEventListener("input", onTitleInput);
 els.contextButton.addEventListener("click", toggleContext);
@@ -2058,7 +2152,10 @@ themePreference?.addEventListener?.("change", (event) => {
   if (!getStoredTheme()) setTheme(event.matches ? "dark" : "light", { persist: false });
 });
 
-// The examples only fill a menu, so the first report does not wait for them.
-loadExamples().catch(() => {});
+renderExamples();
+wake();
 const loaded = loadFromHash();
-if (loaded !== "analysis") analyze({ recordHistory: loaded === "spec", focusResult: false });
+// After a reload a browser can put back what the visitor had typed. That is not the sample.
+const isSampleSpec = els.specInput.value === state.examples[0].spec_text;
+if (!loaded && isSampleSpec) showSample();
+else if (loaded !== "analysis") analyze({ recordHistory: loaded === "spec", focusResult: false });

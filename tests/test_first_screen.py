@@ -297,9 +297,8 @@ def test_an_answer_that_arrives_after_clearing_is_dropped():
 
 
 def test_the_example_menu_names_the_example_only_while_it_is_in_the_editor():
-    replies = {"GET /api/examples": {"body": [{"title": "Worksheets", "spec_text": SPEC}]}}
-    out = run(START + "onSpecInput(); out.same = els.exampleSelect.value; els.specInput.value += ' More.'; onSpecInput(); out.edited = els.exampleSelect.value;", replies)
-    assert (out["same"], out["edited"]) == ("0", "")
+    out = run("els.specInput.value = state.examples[1].spec_text; onSpecInput(); out.same = els.exampleSelect.value; els.specInput.value += ' More.'; onSpecInput(); out.edited = els.exampleSelect.value;")
+    assert (out["same"], out["edited"]) == ("1", "")
 
 
 def test_the_summary_does_not_pin_every_gap_on_one_thing():
