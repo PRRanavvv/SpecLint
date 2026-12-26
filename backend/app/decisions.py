@@ -50,6 +50,11 @@ _ASKS: dict[str, list[tuple[str, str, str | None, str]]] = {
     "permission": [("", "Who is allowed", None, "who")],
     "consent": [("", "Acceptance", "whether the receiving person must accept first, and what happens if they do nothing", "choice")],
     "destructive": [("", "Confirming a deletion", "whether deletion waits for a click, and how long the confirmation stays valid", "choice")],
+    "account_deletion": [
+        ("confirm", "Confirming a deletion", "whether deletion waits for a click, and how long the confirmation stays valid", "choice"),
+        ("undo", "Undoing a deletion", "whether it can be restored, and for how long", "choice"),
+        ("kept", "Data that stays", "what happens to shared work, and which records the law says to keep", "text"),
+    ],
     "lifecycle": [("", "How it ends", None, "text")],
     "shared_content": [("", "Shared content after deletion", "who owns it, and who can edit or remove it", "text")],
     "member_removal": [("", "After a removal", "what happens to the removed person's work, and how they can come back", "text")],
@@ -82,6 +87,8 @@ def asks_for(rule: str, question: str, gaps: tuple[str, ...], quotes: list[str],
     own = question[:1].lower() + question[1:]
     own = own.rstrip("?") if own.startswith("what happens if") else own
     first = _short_quote(quotes[0]) if quotes else ""
+    if rule == "undefined_term":
+        return [Ask(f'"{words}" in "{first}"', "what exactly counts as this", "measure")]
     if rule == "vague":
         shared = asks_for("reset_link", question, gaps, quotes) if gaps else []  # one gap, one question
         return [*shared, *([Ask(f'"{words}" in "{first}"', "a limit, a time or a result someone can check", "measure")] if words else [])]

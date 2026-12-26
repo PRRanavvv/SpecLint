@@ -16,6 +16,7 @@ from .decisions import Ask, asks_for, is_answer, same_label
 from .links import read_links
 from .models import IssueType, Severity, Strictness
 from .statements import Statement
+from .topics import FIELDS, SIGNING_IN, about, names_for, stems
 from .words import BROAD_PEOPLE, INTRANSITIVE, MEASURED, QUALITY, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VAGUE_BEFORE_NOUN, VAGUE_MANNER, VAGUE_PREDICATE, VERBS, is_person, participle, singular
 
 
@@ -33,7 +34,7 @@ class Spec:
         # What people may do, plus what the system does on its own.
         self.actions = self.grants + [
             clause for clause in self.clauses
-            if clause.is_action and clause.force == "fact" and any(actor.head in SYSTEM_NOUNS or actor.person for actor in clause.actors)
+            if clause.is_action and clause.force == "fact" and any(actor.head in SYSTEM_NOUNS or actor.person or _acts_alone(clause) for actor in clause.actors)
         ]
         self.people = {phrase.head for clause in self.clauses for phrase in (*clause.actors, clause.subject, clause.object) if phrase and phrase.person}
         self.owned = {clause.object.head for clause in self.clauses if clause.object and clause.object.owned}
@@ -49,6 +50,11 @@ class Spec:
         compiled = re.compile(pattern, re.I)
         return [statement for statement in self.statements if compiled.search(statement.text)]
 
+    def answers(self, names: set[str], pattern: str, parts: frozenset[str] | set[str] = frozenset(), among: list[Statement] | None = None) -> bool | None:
+        """True when a sentence matching the pattern is about these names, None when one might be, False when none is."""
+        found = [about(self, statement, names, pattern, parts) for statement in (self.matching(pattern) if among is None else among)]
+        return True if True in found else None if None in found else False
+
     def in_statement(self, statement: Statement) -> list[Clause]:
         return [clause for clause in self.clauses if clause.statement == statement.index]
 
@@ -58,6 +64,11 @@ class Spec:
             if compiled.search(statement.text):
                 return statement.index
         return self.statements[0].index
+
+
+def _acts_alone(clause: Clause) -> bool:
+    """"The chatbot answers questions" is behaviour, whatever the product calls its parts. "The invoice shows the total" is not."""
+    return bool(clause.object and clause.object.label) and not clause.negative and clause.verb.split()[0] in VERBS - STATIVE - {"include", "display", "list", "cover", "say", "use", "describe", "keep", "last"}
 
 
 @dataclass
@@ -139,6 +150,8 @@ def _actor(spec: Spec) -> Iterator[Finding]:
     allowed = [clause for clause in spec.clauses if clause.is_action and not clause.negative]
     if any(actor.label and (actor.person or clause.grants_action or actor.head in SYSTEM_NOUNS) for clause in spec.clauses for actor in clause.actors):
         return
+    if any(clause.actors and _acts_alone(clause) for clause in allowed):
+        return
     if not allowed:
         return
     certain = [clause for clause in allowed if clause.passive and clause.force in {"permission", "obligation"}]
@@ -196,6 +209,43 @@ def _vague(spec: Spec) -> Iterator[Finding]:
             "When does a reset link stop working?" if gaps and not words else f"What exactly would count as {_join(words[:2], 'and')} here?" if sure else f"Is {words[0]!r} a requirement here, or just a description?",
             sure=sure, gaps=gaps, words=", ".join(words),
         )
+
+
+JUDGED = (
+    r"important|urgent|significant|serious|unusual(?:ly)?|strange(?:ly)?|odd(?:ly)?|weird(?:ly)?|suspicious(?:ly)?|abnormal(?:ly)?|interesting|inappropriate(?:ly)?|offensive|excessive(?:ly)?|"
+    r"upset|angry|unhappy|frustrated|confused|bad(?:ly)?|poor(?:ly)?"
+)
+IN_A_CONDITION = re.compile(rf"\b(?:if|when|whenever|unless|once|until|as soon as)\b[^,;.]*?(?<!marked )(?<!marked as )(?<!flagged as )(?<!set to )(?<!tagged )(?<!labelled )(?P<phrase>(?:(?:something|anything|someone|an?|any)\s+)?\b(?P<word>{JUDGED}))\b", re.I)
+TO_AVOID = re.compile(r"\b(?:don't|do not|doesn't|does not|never|avoid|without|won't|shouldn't)\b[^.;]{0,40}?\b(?P<word>spam(?:ming|med)?|annoy(?:ing)?|bother(?:ing)?|overwhelm(?:ing)?|bombard(?:ing)?|flood(?:ing)?|nag(?:ging)?|overload(?:ing)?)\b", re.I)
+A_RATE = r"\b(?:at most|up to|no more than|maximum(?: of)?|only|limited to|more than)\b[^.]{0,30}\b(?:\d+|one|two|three|four|five)\b|\b(?:once|twice) (?:a|per|every)\b"
+
+
+def _undefined_term(spec: Spec) -> Iterator[Finding]:
+    """"When something important happens" and "don't spam them" leave the decision to whoever builds it."""
+    for statement in spec.statements:
+        text = re.sub(r"\"[^\"]*\"|“[^”]*”", " ", statement.stated)
+        if statement.kind == "given" or statement.background:
+            continue
+        found = IN_A_CONDITION.search(text)
+        if found and not MEASURED.search(found.group(0)) and not _defines(spec, found.group("word")):
+            word = found.group("phrase")
+            yield _undefined(statement, word, f"Nothing says what makes something {found.group('word').lower()}, so two people would build two different things.")
+        elif (avoid := TO_AVOID.search(text)) and not re.search(A_RATE, text, re.I) and not spec.answers({"message", "email", "notification", "send", "alert", "text", "push"}, A_RATE, FIELDS):
+            word = avoid.group("word")
+            yield _undefined(statement, word, "Nothing says how much is too much, so nobody can check it.")
+
+
+def _undefined(statement: Statement, word: str, why: str) -> Finding:
+    return Finding(
+        "undefined_term", IssueType.ambiguity, Severity.medium, f"No one says what counts as '{word}'", (statement.index,), why,
+        "Name the events, or give the number that decides it.", f"What exactly counts as '{word}'?", words=word,
+    )
+
+
+def _defines(spec: Spec, word: str) -> bool:
+    """"An incident is important when more than 100 customers are affected", or people mark it themselves."""
+    word = re.escape(word)
+    return spec.says(rf"\b{word}\b (?:when|if|means?|:)|\b(?:counts? as|considered|treated as|marks?|marked|flags?|flagged|tags?|tagged|sets?|labels?)\b[^.]{{0,40}}\b{word}\b")
 
 
 def _vague_expiry(spec: Spec, statement: Statement, words: list[str]) -> list[str]:
@@ -363,15 +413,46 @@ def _confirms_deletion(spec: Spec, position: int) -> bool:
     return people <= known | BROAD_PEOPLE | {"we", "they"}
 
 
+HOLDS_DATA = {"account", "profile", "workspace", "organization", "organisation", "tenant"}
+ASKS_FIRST = rf"{APPROVES}|\b(?:confirm\w*|are you sure|warn\w*|re-?enter\w*|re-?type\w*|types? (?:the|their|its)|password again)\b"
+CAN_UNDO = r"\b(?:restor\w+|undo\w*|undone|recover\w*|reactivat\w*|re-?open\w*|grace period|permanent\w*|for good|irreversib\w+|(?:for|within|after) \d+ (?:hours?|days?|weeks?|months?))\b"
+MUST_STAY = r"\b(?:kept|keeps?|retain\w*|remains?|stays?|preserved|anonymi[sz]\w+|law|legal\w*|tax)\b"
+
+
+def _account_deletion(spec: Spec) -> Iterator[Finding]:
+    for clause in spec.grants:
+        if clause.negative or not clause.object or canonical(clause.verb) != "delete" or clause.object.head not in HOLDS_DATA:
+            continue
+        names = names_for(clause, "deletion", "data", "delete", "erase", "remove", "gone")
+        settled = {
+            gap: any(about(spec, statement, names, pattern) for statement in spec.matching(pattern))
+            for gap, pattern in (("confirm", ASKS_FIRST), ("undo", CAN_UNDO), ("kept", r"\b(?:shared|created|invoices?|transferred|pass(?:es)? to|moves? to|reassigned)\b"))
+        }
+        settled["kept"] = settled["kept"] or spec.says(MUST_STAY)  # "signed leases are kept for 10 years"
+        gaps = tuple(gap for gap, known in settled.items() if not known)
+        if not gaps:
+            return
+        thing = clause.object.label
+        missing = {"confirm": "whether the person must confirm it first", "undo": "whether it can be undone", "kept": "what happens to shared work and to records the law says to keep"}
+        yield Finding(
+            "account_deletion", IssueType.lifecycle_gap, Severity.high, f"Deleting {_a(thing)} leaves questions open", (clause.statement,),
+            f"Deleting {_a(thing)} removes far more than one record. The spec does not say {_join([missing[gap] for gap in gaps], 'or')}.",
+            "Say whether it needs a confirmation, how long it can be undone, and what is kept.",
+            f"What happens before, and after, {_a(thing)} is deleted?",
+            sure=len(gaps) > 1, gaps=gaps,  # one gap in an otherwise complete answer is worth a look
+        )
+        return
+
+
 # States, data, failure
 
-END_STATE = r"\b(?:expir\w+|cancel\w*|accepted|accepts|declines|pending|revok\w+|complet\w+|status|states?|refund\w*|close[sd]?|archived?|returned|withdraw\w*|terminated?|unsubscribe\w*|renew\w*|rescheduled?)\b"
+END_STATE = r"\b(?:expir\w+|cancel\w*|accepted|accepts|declines|pending|revok\w+|complet\w+|status|states?|refund\w*|close[sd]?|archived?|returned|withdraw\w*|terminated?|unsubscribe\w*|renew\w*|rescheduled?|released?|lapses?)\b"
 TRACKED = {"order", "booking", "reservation", "appointment", "subscription", "membership", "invoice", "payment", "rental"}
 
 
 def _lifecycle(spec: Spec) -> Iterator[Finding]:
-    if spec.says(END_STATE):
-        return
+    ended: list[bool] = []
+    open_ended: list[tuple[Clause, str, bool, bool]] = []
     for clause in spec.grants:
         if clause.negative or not clause.object:
             continue
@@ -382,15 +463,21 @@ def _lifecycle(spec: Spec) -> Iterator[Finding]:
         if not (invite or makes or maybe):
             continue
         what = "invitation" if invite else {"order": "order", "book": "booking", "reserve": "reservation", "subscribe": "subscription", "rent": "rental", "hire": "booking"}.get(clause.verb, clause.object.label)
+        answer = spec.answers(names_for(clause, *what.split()), END_STATE)
+        if answer:
+            ended.append(True)
+        else:
+            open_ended.append((clause, what, invite, bool(invite or makes) and answer is False))
+    # When the spec covers how one thing ends, a second one without an end is only worth a look.
+    for clause, what, invite, sure in sorted(open_ended, key=lambda item: not item[3])[:1]:
         yield Finding(
             "lifecycle", IssueType.lifecycle_gap, Severity.high,
             "Invitation lifecycle is incomplete" if invite else "Lifecycle states are incomplete", (clause.statement,),
             f"The spec creates {_a(what)} but never says how it ends: cancelled, expired or completed.",
             f"List the states {_a(what)} can be in, who can change them, and which ones are final.",
             f"How can {_a(what)} be cancelled, expire or complete?",
-            sure=bool(invite or makes),
+            sure=sure and not ended,
         )
-        return
 
 
 CONSTRAINT = (
@@ -403,8 +490,11 @@ NOT_INPUT = {"link", "code", "copy", "backup", "session", "token", "password", "
 
 
 def _data_constraints(spec: Spec) -> Iterator[Finding]:
-    if spec.says(CONSTRAINT):
+    inputs = [clause for clause in spec.grants if clause.object and not clause.negative and clause.verb in INPUT_VERBS | MAYBE_INPUT_VERBS]
+    answers = [spec.answers(names_for(clause), CONSTRAINT, FIELDS) for clause in inputs]
+    if True in answers or spec.says(CONSTRAINT) and not inputs:
         return
+    doubtful = None in answers  # a limit is stated, and it may or may not be about this
     maybe: Finding | None = None
     for clause in spec.grants:
         if clause.negative or not clause.object or clause.object.person or clause.object.head in NOT_INPUT or OWN_ITEM.search(clause.tail) and clause.verb == "add":
@@ -418,7 +508,7 @@ def _data_constraints(spec: Spec) -> Iterator[Finding]:
             f"People can {clause.verb} {_the(clause.object)}, but the spec sets no limits on what counts as valid.",
             f"Say which parts of {_a(thing)} are required, how large it can be, and whether duplicates are allowed.",
             f"What makes {_a(thing)} invalid, a duplicate or too large?",
-            sure=sure,
+            sure=sure and not doubtful,
         )
         if sure:
             yield finding
@@ -445,28 +535,55 @@ GOES_WRONG = re.compile(
     re.I,
 )
 SAYS_SO = re.compile(r"\b(?:sees?|shows?|displays?|gets?|receives?|told|shown|says?)\b.*(?:\b(?:message|warning|notice|reason|alert)\b|[\"“])", re.I)
-HOLDS = re.compile(r"\b(?:stays?|remains?|keeps?|kept|disabled|waits?|refused|skipped|try again)\b", re.I)
+HOLDS = re.compile(r"\b(?:stays?|remains?|keeps?|kept|continues?|stops?|disabled|waits?|refused|skipped|instead|offers?|try again|another|(?:sent|saved|done) later)\b", re.I)
+# These words say something broke, so any outcome counts as an answer.
+BROKE = re.compile(r"\b(?:wrong|missing|lost|broken|breaks?(?: down)?|jams?|jammed|falls?|crash\w*|dies|blocked|damaged|flooded|sold out|out of (?:stock|paper|order|range)|runs? out|no (?:signal|connection|internet|network|power))\b", re.I)
+# "If another passenger takes the seat first", "when two editors change the same line"
+COLLIDES = re.compile(r"\b(?:another|some(?:one|body) else|two|both|other)\b.*\b(?:first|same|already|before|while|at once|at the same time)\b|\b(?:another|some(?:one|body) else)\b.*\b(?:takes?|books?|buys?|changes?|edits?|reserves?|claims?)\b", re.I)
+# The product is not running normally: "when the app is closed", "while the phone is locked"
+UNAVAILABLE = re.compile(r"\b(?:closed|expired|unknown|taken|gone|full|empty)\b|\bno (?:\w+ ){1,3}(?:is|are) (?:free|available|left|found|open|online)\b", re.I)
+NOT_RUNNING = re.compile(r"\b(?:app|phone|device|tablet|laptop|computer|browser|page|tab|screen|machine|server|system|sensor|power|battery)\b.*\b(?:closed|locked|off|restart(?:s|ed)?|killed|asleep|in the background|dies|dead|empty|unplugged|without)\b", re.I)
+WHEN_IT_HAPPENS = re.compile(r"^(?:even )?(?:if|when|whenever|while)\s+(?P<event>.+)$", re.I)
 
 
-def _handles_trouble(spec: Spec) -> bool:
+def _handles_trouble(spec: Spec) -> list[Statement]:
     """"If the printer runs out of paper, the job stays in the queue" - no failure word, but a failure all the same."""
+    found = []
     for clause in spec.clauses:
-        match = re.match(r"if\s+(.+)", clause.condition, re.I)
-        if not match or not (SAYS_SO.search(clause.text) or HOLDS.search(clause.text)):
-            continue
-        about = event_subject(match.group(1))
-        if GOES_WRONG.search(match.group(1)) or about and about.label and not spec.is_person(about):
-            return True
-    return False
+        for part in clause.condition.split("; "):
+            match = WHEN_IT_HAPPENS.match(part)
+            if not match:
+                continue
+            event, copes = match.group("event"), bool(SAYS_SO.search(clause.text) or HOLDS.search(clause.text))
+            subject = event_subject(event)
+            if (
+                BROKE.search(event) or part.lower().startswith("if ") and UNAVAILABLE.search(event) or COLLIDES.search(event) or NOT_RUNNING.search(event) and (copes or re.search(r"\b(?:shows?|shown|sends?|sent)\b", clause.text, re.I))
+                or part.lower().startswith("if ") and copes and (GOES_WRONG.search(event) or subject and subject.label and not spec.is_person(subject))
+            ):
+                found.append(spec.by_index[clause.statement])
+    return found
+
+
+NOT_DONE = r"\bif\b[^.,;]*(?:\b(?:is|are|was|were|has|have)(?: not|n't)(?: been)? \w+ed\b|\bcannot\b|\bcan't\b)"
+# Trouble with these is trouble with whatever people were doing at the time.
+ANY_ACTION = set(
+    """request action change error message page connection network internet signal phone device operation something anything step data screen browser battery power light save attempt problem result
+    payment card bank email sms text notification reason list item product stock photo file place time one""".split()
+)
 
 
 def _failure(spec: Spec) -> Iterator[Finding]:
     # "If the alert is not acknowledged within 5 minutes, ..." also describes an unhappy path.
-    if spec.says(FAILURE) or spec.says(r"\bif\b[^.,;]*(?:\b(?:is|are|was|were|has|have)(?: not|n't)(?: been)? \w+ed\b|\bcannot\b|\bcan't\b)") or _handles_trouble(spec):
-        return
     changing = [clause for clause in spec.actions if not clause.negative and clause.verb not in TOGGLES and clause.verb.split()[0] not in HARMLESS]
     if not changing:
         return
+    covered = [*spec.matching(FAILURE), *spec.matching(NOT_DONE), *_handles_trouble(spec)]
+    names = {name for clause in changing if not WHEN_IT_HAPPENS.match(clause.condition) for name in names_for(clause)}
+    answer = spec.answers(names, f"{FAILURE}|{NOT_DONE}", ANY_ACTION, covered)
+    if answer or covered and not names:
+        return
+    # "If a gift card is declined" may be a step of placing an order. Only sign-in trouble clearly is not.
+    elsewhere = [statement for statement in covered if not SIGNING_IN.search(statement.text)]
     known = [clause for clause in changing if clause.verb.split()[0] in VERBS]
     clause = (known or changing)[0]
     delivered = next((statement.index for statement in spec.statements if DELIVERY.search(statement.text)), None)
@@ -483,7 +600,7 @@ def _failure(spec: Spec) -> Iterator[Finding]:
         "Only the successful path is described. Nothing says what happens when it does not work.",
         "Say what people see when the action fails, whether it is retried, and what state is left behind.",
         question,
-        sure=bool(known),
+        sure=bool(known) and not elsewhere,
     )
 
 
@@ -502,6 +619,18 @@ CONTROLS = (
 )
 
 
+# Not a log and not a rate limit, but it does stop misuse.
+GUARDED = (
+    r"\b(?:signed (?:with|by|using)|signatures?|secret|encrypt\w*|two[- ]factor|2fa|mfa|one[- ]time code|(?:password|pin) again|re-?enter\w*|code (?:from|sent to)|"
+    r"(?:second|another|different) (?:manager|admin|person|approver|owner)|(?:manager|admin|owner)s? (?:must|has to|have to|needs? to) (?:approve|confirm))\b"
+)
+
+
+def _only_sign_in(spec: Spec, statement: Statement) -> bool:
+    rest = stems(SIGNING_IN.sub(" ", statement.text))
+    return bool(SIGNING_IN.search(statement.text)) and not any(rest & names_for(clause) for clause in spec.grants)
+
+
 def _personal_history(spec: Spec, statement: Statement) -> bool:
     """"Shoppers can view their order history" is a page, not an audit log."""
     clauses = [clause for clause in spec.in_statement(statement) if clause.object and clause.object.head == "history" and clause.object.owned and clause.verb in READ_ONLY]
@@ -509,7 +638,9 @@ def _personal_history(spec: Spec, statement: Statement) -> bool:
 
 
 def _security(spec: Spec) -> Iterator[Finding]:
-    if any(not _personal_history(spec, statement) for statement in spec.matching(CONTROLS)):
+    # "Failed sign-ins are logged" says nothing about who exported the salaries.
+    controls = [statement for statement in spec.matching(f"{CONTROLS}|{GUARDED}") if not _personal_history(spec, statement) and not _only_sign_in(spec, statement)]
+    if controls:
         return
     for clause in spec.grants:
         if clause.negative or not clause.object or _is_own(spec, clause) or clause.force == "imperative":
@@ -520,6 +651,8 @@ def _security(spec: Spec) -> Iterator[Finding]:
         public = action == "share" and re.search(r"\bpublic\b", clause.tail, re.I)
         if action not in SURE_SENSITIVE - {"invite"} and not public:
             continue
+        if clause.exclusive and any(item.object and item.object.head == clause.object.head and item.object.limit for item in spec.clauses):
+            return
         yield Finding(
             "security", IssueType.permission_gap, Severity.medium, "Security and abuse controls are unstated", (clause.statement,),
             f"Letting people {clause.verb} {_the(clause.object)} is sensitive, but nothing says it is logged or limited.",
@@ -726,7 +859,7 @@ def _no_hard_rules(spec: Spec) -> Iterator[Finding]:
 
 HARD_RULE = re.compile(r"\b(?:must|cannot|can't|only|never|required|requires|allowed|not allowed|shall)\b", re.I)
 CHECKS = (
-    _primary_object, _actor, _vague, _pronoun, _permission, _consent, _destructive, _lifecycle, _shared_content, _member_removal,
+    _primary_object, _actor, _vague, _undefined_term, _pronoun, _permission, _consent, _destructive, _account_deletion, _lifecycle, _shared_content, _member_removal,
     _uploader_delete, _shared_delete, _reset, _password_reuse, _auto_login, _public_link, _data_constraints, _failure, _security, _contradiction,
 )
 

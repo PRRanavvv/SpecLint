@@ -415,6 +415,7 @@
    "People can delete their account from the settings page. We send a confirmation email first. All personal data gets wiped soon after."
   ],
   "expect": [
+   "account_deletion",
    "destructive",
    "vague"
   ],

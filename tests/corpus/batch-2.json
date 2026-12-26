@@ -439,6 +439,7 @@
    "security"
   ],
   "optional": [
+   "account_deletion",
    "permission",
    "destructive"
   ],

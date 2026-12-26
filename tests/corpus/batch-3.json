@@ -142,6 +142,7 @@
    "Any admin can delete the organisation. All data is removed. This should be hard to do by accident."
   ],
   "expect": [
+   "account_deletion",
    "failure",
    "security"
   ],

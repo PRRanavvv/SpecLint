@@ -12,7 +12,8 @@ from itertools import combinations
 import re
 
 from .clauses import Clause, NounPhrase
-from .words import SAME_ACTION, SYSTEM_NOUNS, singular
+from .topics import NOUN_FOR, named_action, stem, stems
+from .words import SAME_ACTION, SYSTEM_NOUNS, is_person, singular
 
 SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800, "month": 2592000, "year": 31536000}
 DURATION = re.compile(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:working |business |calendar )?(second|minute|hour|day|week|month|year)s?\b", re.I)
@@ -47,6 +48,7 @@ def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
                 seen.add(key)
                 found.append(conflict)
                 break
+    found.extend(conflict for conflict in _free_and_charged(clauses) if (conflict.first.statement, conflict.second.statement) not in seen)
     return found
 
 
@@ -55,9 +57,12 @@ def _comparable_pairs(clauses: list[Clause]) -> list[tuple[Clause, Clause]]:
     distinct = {(clause.text.lower(), clause.condition.lower(), tuple(actor.label for actor in clause.actors)): clause for clause in reversed(clauses)}
     by_thing: dict[str, list[int]] = {}
     kept = list(reversed(distinct.values()))
+    named = {action[0] for clause in kept if (action := named_action(clause))}
     for index, clause in enumerate(kept):
         limit = _size_limit(clause)
         names = {phrase.head for phrase in (clause.object, clause.subject) if phrase and phrase.head} | ({limit[0]} if limit else set())
+        if named and clause.actors and (action := _action(clause)[0]) in {canonical(verb) for verb in named}:
+            names.add(f"to {action}")
         for name in names:
             by_thing.setdefault(name, []).append(index)
     pairs = {pair for indexes in by_thing.values() for pair in combinations(indexes, 2)}
@@ -124,21 +129,85 @@ def _opposite(first: Clause, second: Clause) -> Conflict | None:
     return Conflict(first, second, sure, "One rule allows this action and the other forbids it.")
 
 
+def _action(clause: Clause) -> tuple[str, str | None]:
+    named = named_action(clause)
+    return (canonical(named[0]), named[1]) if named else (canonical(clause.verb), clause.object.head if clause.object else None)
+
+
+def _names_same_action(first: Clause, second: Clause) -> bool:
+    """"Only admins can start an export" covers "members can export invoices"."""
+    if not first.is_action or not second.is_action or not (named_action(first) or named_action(second)):
+        return False
+    (one, thing), (two, other) = _action(first), _action(second)
+    return one == two and (thing is None or other is None or thing == other or thing in NOUN_FOR or other in NOUN_FOR)
+
+
+# "Members can delete files in their own folder" is an exception, "export invoices as CSV" is not.
+NARROWS = re.compile(r"\b(?:own|their|they|them|assigned|that|which|who|on|in|for|from|with|shared|only)\b", re.I)
+A_DEADLINE = re.compile(r"(?:until|till|before|up to|within|after)\b", re.I)
+
+
 def _exclusive(first: Clause, second: Clause) -> Conflict | None:
-    if not (first.exclusive or second.exclusive) or first.negative or second.negative or not _same_action(first, second):
+    if not (first.exclusive or second.exclusive) or first.negative or second.negative:
+        return None
+    same = _same_action(first, second)
+    if not same and not _names_same_action(first, second):
         return None
     only, other = (first, second) if first.exclusive else (second, first)
     if not only.actors or not other.actors or other.force not in {"permission", "obligation"} or other.actors[0].head in SYSTEM_NOUNS:
         return None
-    if only.condition or other.condition or only.object.modifiers != other.object.modifiers or only.object.owned != other.object.owned:
+    if only.condition or other.condition and not A_DEADLINE.match(other.condition) or only.object.owned != other.object.owned:
+        return None
+    if same and only.object.modifiers != other.object.modifiers:
         return None
     allowed = {actor.head for actor in only.actors}
     outsiders = [actor for actor in other.actors if actor.head not in allowed]
     if not outsiders:
         return None
-    sure = not allowed & VAGUE_GROUPS and _restriction(only) == _restriction(other)
+    if _restriction(only) != _restriction(other) and _restriction(only).startswith(_restriction(other)):
+        return None  # "only managers can approve more than 5 days" is an exception to the wider rule
+    limits, wider = _restriction(only), " ".join((other.tail, other.condition)).strip()
+    sure = not allowed & VAGUE_GROUPS and (limits == _restriction(other) or not limits and not NARROWS.search(wider))
     names = " or ".join(actor.label for actor in only.actors)
     return Conflict(first, second, sure, f"One rule limits this action to the {names}, and the other also allows the {outsiders[0].label}.")
+
+
+FREE = re.compile(r"\b(?:free of charge|for free|at no (?:extra |additional )?(?:cost|charge)|without (?:any |an? |paying )?(?:\w+ )?(?:fee|charge|cost)|(?:is|are|always|stays?) free)\b(?! to\b)", re.I)
+CHARGED = re.compile(r"\b(?:fees?|charges?)\b.*\b(?:charged|appl(?:y|ies)|due|added|paid|taken)\b|\b(?:is|are|gets?) charged\b|\bcosts?\s+\D{0,4}\d|\bpays?\b.*\d", re.I)
+NOT_CHARGED = re.compile(r"\b(?:no|not|never|without|waived?)\b", re.I)
+ONLY_THEN = re.compile(r"\b(?:extra|additional|further|others?|else|next|after|later|otherwise|if|when|unless|once|beyond|outside|over|more than|less than|under|from)\b", re.I)
+ALWAYS = re.compile(r"\b(?:every|each|all|any|always)\b", re.I)
+
+
+def _free_and_charged(clauses: list[Clause]) -> list[Conflict]:
+    """"Cancel free of charge" and "a fee is charged for every cancelled trip" cannot both hold."""
+    free = [clause for clause in clauses if FREE.search(_whole(clause)) and not clause.negative]
+    charged = [clause for clause in clauses if CHARGED.search(_whole(clause)) and not FREE.search(_whole(clause)) and not NOT_CHARGED.search(_whole(clause))]
+    found = []
+    for gift in free:
+        done = gift.is_action and not gift.passive or gift.passive and gift.verb != "charge"
+        topic = {stem(gift.verb.split()[0])} if done and gift.verb and not gift.state else {stem(gift.subject.head)} if gift.subject and gift.subject.head else set()
+        for fee in charged:
+            if gift.statement == fee.statement or not topic & stems(_whole(fee)) or ONLY_THEN.search(_whole(fee)):
+                continue
+            payers = {phrase.head for phrase in _people(fee)}
+            if payers and _people(gift) and not payers & {phrase.head for phrase in _people(gift)}:
+                continue
+            limited = re.search(r"\b(?:within|until|for (?!free)|over|under|if|when|before|after|up to|first)\b", _whole(gift), re.I)
+            first, second = sorted((gift, fee), key=lambda clause: clause.statement)
+            found.append(Conflict(first, second, bool(ALWAYS.search(_whole(fee)) or not limited), "One rule makes this free, and the other charges for it."))
+    return found[:1]
+
+
+def _whole(clause: Clause) -> str:
+    return f"{clause.text} {clause.condition}"
+
+
+def _people(clause: Clause) -> list[NounPhrase]:
+    after = re.search(r"\b(?:to|by|for) (?P<who>(?:the |all |any )?[a-z-]+)", clause.tail, re.I)
+    who = singular(after.group("who").split()[-1].lower()) if after else ""
+    found = [phrase for phrase in (*clause.actors, clause.subject, clause.object) if phrase and phrase.person]
+    return found + ([NounPhrase(who, who, who, person=True)] if is_person(who) else [])
 
 
 def _duration(clause: Clause) -> tuple[int, str] | None:
