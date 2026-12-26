@@ -13,6 +13,7 @@
 .medium { --severity: var(--tone); }
 .low { --severity: var(--soft); }
 
+.narrow { display: none; }
 h1, h2, h3, dl, dd, fieldset { margin: 0; padding: 0; }
 button, summary, select { cursor: pointer; }
 [hidden] { display: none !important; }
@@ -89,7 +90,7 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .score { flex: none; font-size: 14.5px; line-height: 1.5; text-align: right; }
 .score b { color: var(--ink); font-size: 17px; }
 .stale { width: fit-content; padding: 1px 9px; border-radius: 7px; background: var(--quiet); font-size: 14px; }
-.how { margin-top: 10px; color: var(--soft); font-size: 14.5px; }
+.how { margin-top: 10px; }
 .how summary, .worth summary { width: fit-content; list-style: none; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 1px; text-underline-offset: 4px; }
 :is(.how, .worth) summary::-webkit-details-marker { display: none; }
 .how summary:hover, .worth summary:hover { text-decoration-color: currentColor; }
@@ -105,9 +106,10 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .ledger li::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--severity); }
 .ledger b { color: var(--ink); }
 
-.issues-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 20px 0 10px; color: var(--soft); font-size: 14.5px; line-height: 1.5; }
-.issues-head label { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; font-weight: 340; }
-.issues-head select { min-height: 36px; color: var(--ink); font-size: 14.5px; }
+.facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 16px; margin-bottom: 10px; color: var(--soft); font-size: 14.5px; line-height: 1.5; }
+.facts .how { grid-column: 1 / -1; margin-bottom: 20px; }
+.facts label { display: flex; grid-column: 2; align-items: center; gap: 8px; min-height: 36px; font-weight: 340; }
+.facts select { min-height: 36px; color: var(--ink); font-size: 14.5px; }
 .read-as { text-wrap: balance; }
 .read-as svg { margin: 0 5px; vertical-align: -1px; }
 
@@ -154,7 +156,6 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .tab { min-height: 46px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-weight: 420; white-space: nowrap; transition: color 160ms; }
 .tab:hover { color: var(--ink); }
 .tab[aria-selected="true"] { border-color: var(--ink); color: var(--ink); }
-.tab .narrow { display: none; }
 .tab-actions { display: flex; gap: 8px; padding-bottom: 10px; }
 .panel { padding-top: 20px; }
 .panel:focus-visible { outline-offset: 8px; }
@@ -260,19 +261,25 @@ footer .foot { padding-bottom: 40px; }
   .status p:has(~ .btn ~ .btn) { flex-basis: 100%; }
   .context .field { float: none; width: 100%; padding: 0; margin-bottom: 8px; }
   .context .field span { width: 76px; }
+  .wide { display: none; }
+  .narrow { display: inline; }
+  /* One line that sums it up, one for "Read as", and one for the score and the filter. Then the first issue. */
   .lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }
   .lead > div { display: contents; }
   .lead :is(h2, .score p) { grid-row: 1; }
-  .lead :is(#verdictText, #settledText) { grid-row: 2; margin-top: 4px; font-size: 16px; text-align: left; }
-  .lead p:not(.score p:first-child) { grid-column: 1 / -1; }
-  #sampleNote .wide { display: none; }
+  .lead p.narrow { display: block; font-size: 15px; }
+  .how p.narrow { display: block; }
+  .lead :is(.narrow, .stale) { grid-area: 2 / 1 / auto / -1; }
+  .lead p:empty, .lead:has(#staleNote:not([hidden])) p.narrow { display: none; }
+  .read-as { grid-area: 1 / 1 / auto / -1; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .facts { margin-bottom: 4px; }
+  .facts .how { grid-area: 2 / 1 / auto / -1; margin-bottom: 0; }
+  .facts label { grid-row: 2; align-self: start; }
   .more dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .more dd { margin-bottom: 8px; }
   .tab-row { display: block; border-bottom: 0; }
   .tabs { justify-content: space-between; gap: 0 12px; margin: 0; border-bottom: 1px solid var(--line); }
   .tab { margin-bottom: -1px; font-size: 15px; }
-  .tab .wide { display: none; }
-  .tab .narrow { display: inline; }
   .tab-actions { padding: 14px 0 0; }
   .tab-actions .btn { flex: 1; justify-content: center; }
   .panel-head { flex-wrap: wrap; }
@@ -296,9 +303,19 @@ footer .foot { padding-bottom: 40px; }
   footer .foot { gap: 6px 24px; margin-top: 56px; }
 }
 
+/* No room for the word next to the score link. The filter keeps it as its name. */
+@media (max-width: 379px) {
+  .facts label span { position: absolute; clip-path: inset(50%); }
+}
+
+@media (max-width: 359px) {
+  .lead p.narrow, .facts { font-size: 14px; }
+  .stale { padding-inline: 6px; font-size: 13.5px; }
+}
+
 /* A thumb needs 44px */
 @media (max-width: 959px), (pointer: coarse) {
-  .btn, select, .settle input, .issues-head select, .more .actions .btn, .test > .btn, .tools > .btn, .switch .btn { min-width: 44px; min-height: 44px; }
+  .btn, select, .settle input, .facts select, .more .actions .btn, .test > .btn, .tools > .btn, .switch .btn { min-width: 44px; min-height: 44px; }
   .checks label, .tab, .run { min-height: 44px; }
   .tab { min-width: 44px; }
   main .link { min-height: 44px; padding: 9px 0; }

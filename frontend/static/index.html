@@ -132,24 +132,27 @@
             <div class="lead">
               <div>
                 <h2 id="issuesHeading" tabindex="-1"><span id="issueCount"></span></h2>
-                <p><span id="sampleNote" hidden>Sample<span class="wide"> report</span>.</span> <span id="summaryText"></span></p>
-                <p id="settledHint" hidden></p>
+                <p class="wide"><span id="sampleNote" hidden>Sample report.</span> <span id="summaryText"></span></p>
+                <p id="shortText" class="narrow"></p>
+                <p id="settledHint" class="wide" hidden></p>
                 <p id="staleNote" class="stale" hidden>You've changed the text since this check</p>
               </div>
               <div class="score">
                 <p><span class="hidden-label">Score: </span><b id="scoreValue"></b> of 100</p>
-                <p id="verdictText"></p>
-                <p id="settledText" hidden></p>
+                <p id="verdictText" class="wide"></p>
+                <p id="settledText" class="wide" hidden></p>
               </div>
             </div>
-            <details class="how">
-              <summary>How the score works</summary>
-              <div id="ledger" class="ledger"></div>
-              <p id="rubricText"></p>
-              <p id="strictnessHelp"></p>
-              <dl id="categoryGuide"></dl>
-            </details>
-            <div class="issues-head">
+            <div class="facts">
+              <details class="how">
+                <summary>How the score works</summary>
+                <p id="scoreHint" class="narrow" hidden></p>
+                <div id="ledger" class="ledger"></div>
+                <p id="rubricText"></p>
+                <p id="strictnessHelp"></p>
+                <dl id="categoryGuide"></dl>
+                <p id="wholeReading" class="narrow" hidden></p>
+              </details>
               <p id="readAs" class="read-as"></p>
               <label id="filterLabel"><span>Show</span>
                 <select id="issueFilter"></select>

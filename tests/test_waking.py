@@ -53,7 +53,7 @@ def test_the_sample_is_there_before_any_answer_and_is_labelled():
     assert out["issues"].count('<li class="issue') == len(sample["issues"])
     assert all(example.title in out["examples"] for example in EXAMPLES)
     assert set(out["requests"]) == {"/api/health"} and out["history"] == 0
-    assert re.search(r'id="sampleNote"[^>]*>Sample<span class="wide"> report</span>', PAGE)
+    assert re.search(r'id="sampleNote"[^>]*>Sample report\.</span>', PAGE)
 
 
 def test_the_label_goes_with_the_first_real_report_and_comes_back_with_undo():

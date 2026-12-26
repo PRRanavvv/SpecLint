@@ -495,6 +495,27 @@ def test_the_summary_counts_what_is_left(severities, settled, says):
     assert out["summary"] == says
 
 
+@pytest.mark.parametrize("reading, short", [
+    ({"actor": None, "action": "delete", "object": "worksheet", "certain": False, "note": "Nobody is named as doing this."}, "Nobody is named as doing this."),
+    ({"actor": "student", "action": "share", "object": "draft", "certain": False, "note": "This sentence was hard to read, so check that this is what you meant."}, "Is this right? student"),
+    ({"actor": "teaching assistant", "action": "schedule", "object": "project review session", "certain": True, "note": None}, "</span> teaching assistant"),
+])
+def test_what_a_phone_shortens_is_still_there_in_full(reading, short):
+    out = run(START + "out.line = els.readAs.innerHTML; out.whole = els.wholeReading.innerHTML; out.hidden = els.wholeReading.hidden;",
+              {"POST /api/analyze": {"body": {**REPORT, "reading": reading}}})
+    assert short in out["line"] and out["hidden"] is False
+    for part in ("actor", "action", "object", "note"):
+        assert (reading[part] or "Read as") in out["whole"]
+
+
+def test_a_phone_still_says_how_to_raise_the_score():
+    settle = "state.decisions[state.report.issues[0].id] = { status: 'decided', decisionNote: 'Yes', owner: 'Sam' }; renderReport();"
+    out = run(START + f"out.before = els.scoreHint.hidden; {settle} out.after = els.scoreHint.hidden; out.says = els.scoreHint.textContent;")
+    assert out == {"before": True, "after": False, "says": "Add the answer to the spec to raise the score."}
+    fold = PAGE[PAGE.index('<details class="how">'):PAGE.index("</details>")]
+    assert 'id="scoreHint" class="narrow"' in fold and 'id="wholeReading" class="narrow"' in fold
+
+
 VERDICT = """
     state.report.verdict = 'VERDICT_HERE';
     state.report.issues = SEVERITIES_HERE.map((severity, index) => ({ ...state.report.issues[index], severity }));

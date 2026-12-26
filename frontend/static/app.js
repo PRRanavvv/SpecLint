@@ -75,9 +75,12 @@ const els = {
   scoreValue: document.querySelector("#scoreValue"),
   settledText: document.querySelector("#settledText"),
   settledHint: document.querySelector("#settledHint"),
+  scoreHint: document.querySelector("#scoreHint"),
+  wholeReading: document.querySelector("#wholeReading"),
   verdictText: document.querySelector("#verdictText"),
   sampleNote: document.querySelector("#sampleNote"),
   summaryText: document.querySelector("#summaryText"),
+  shortText: document.querySelector("#shortText"),
   ledger: document.querySelector("#ledger"),
   rubricText: document.querySelector("#rubricText"),
   strictnessHelp: document.querySelector("#strictnessHelp"),
@@ -874,8 +877,22 @@ function renderSettled(issues) {
   els.settledText.hidden = !parts.length;
   els.settledText.textContent = parts.join(", ");
   els.verdictText.hidden = parts.length > 0 || !issues.length; // it describes the text, not what was decided since
-  els.settledHint.hidden = !parts.length || state.sharedReadOnly;
-  els.settledHint.textContent = "Add the answer to the spec to raise the score.";
+  for (const hint of [els.settledHint, els.scoreHint]) {
+    hint.hidden = !parts.length || state.sharedReadOnly;
+    hint.textContent = "Add the answer to the spec to raise the score.";
+  }
+  els.shortText.textContent = shortText(els.settledText.textContent);
+}
+
+// On a phone the verdict and the summary share one line, so that the first issue is close to the headline.
+function shortText(settled) {
+  const { issues } = state.report;
+  const left = rowsShown("action").map(({ issue }) => issue);
+  const serious = left.filter(isSerious).length;
+  let says = `${verdictLabel(state.report)}, ${serious || "none"} serious.`;
+  if (settled) says = `${settled}, ${serious ? plural(serious, "serious gap") : plural(left.length, "smaller gap")} open.`;
+  if (settled && !left.length) says = `${settled}, but the spec still has the gaps.`;
+  return [isSample() && "Sample.", issues.length && says].filter(Boolean).join(" ");
 }
 
 function renderNoResults() {
@@ -912,9 +929,20 @@ const THEN = `<svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"
 function renderReading(reading) {
   const parts = reading ? [reading.actor, reading.action, reading.object].filter(Boolean).map(escapeHtml) : [];
   const line = parts.length ? `<span>Read as:</span> ${parts.join(THEN)}` : "";
-  const note = reading && !reading.certain ? `<span>${escapeHtml(reading.note || "This spec was hard to read, so check that this is what you meant.")}</span>` : "";
+  const doubt = reading && !reading.certain ? escapeHtml(reading.note || "This spec was hard to read, so check that this is what you meant.") : "";
+  const note = doubt && `<span>${doubt}</span>`;
   els.readAs.hidden = !line && !note;
-  els.readAs.innerHTML = [line, note].filter(Boolean).join(line && note ? ". " : "");
+  const whole = [line, note].filter(Boolean).join(line && note ? ". " : "");
+  els.readAs.innerHTML = note ? `<span class="wide">${whole}</span><span class="narrow">${shortNote(parts, doubt)}</span>` : whole;
+  // A phone may cut this line short, so it has the whole of it next to the score.
+  els.wholeReading.innerHTML = whole;
+  els.wholeReading.hidden = !note && parts.join("").length < 24;
+}
+
+// The same doubt in one line, for a phone.
+function shortNote(parts, note) {
+  if (parts.length === 3) return `Is this right? ${parts.join(THEN)}`;
+  return parts.length ? note : "No clear action found, so this may miss things.";
 }
 
 function renderStale() {
