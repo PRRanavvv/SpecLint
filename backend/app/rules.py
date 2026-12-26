@@ -13,9 +13,10 @@ import re
 from .clauses import OBJECT_AFTER_PREPOSITION, Clause, NounPhrase, event_subject, noun_phrase
 from .contradictions import canonical, find_conflicts
 from .decisions import Ask, asks_for, is_answer, same_label
+from .links import read_links
 from .models import IssueType, Severity, Strictness
 from .statements import Statement
-from .words import BROAD_PEOPLE, INTRANSITIVE, MEASURED, QUALITY, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VAGUE_BEFORE_NOUN, VAGUE_MANNER, VAGUE_PREDICATE, VERBS, is_person, participle
+from .words import BROAD_PEOPLE, INTRANSITIVE, MEASURED, QUALITY, READ_ONLY, SLANG_STATES, STATIVE, SYSTEM_NOUNS, VAGUE_BEFORE_NOUN, VAGUE_MANNER, VAGUE_PREDICATE, VERBS, is_person, participle, singular
 
 
 @dataclass
@@ -36,12 +37,20 @@ class Spec:
         ]
         self.people = {phrase.head for clause in self.clauses for phrase in (*clause.actors, clause.subject, clause.object) if phrase and phrase.person}
         self.owned = {clause.object.head for clause in self.clauses if clause.object and clause.object.owned}
+        self.links = read_links(self.statements, self.clauses)
 
     def is_person(self, phrase: NounPhrase) -> bool:
         return is_person(phrase.head) or phrase.head in self.people
 
     def says(self, pattern: str) -> bool:
         return bool(re.search(pattern, self.text, re.I))
+
+    def matching(self, pattern: str) -> list[Statement]:
+        compiled = re.compile(pattern, re.I)
+        return [statement for statement in self.statements if compiled.search(statement.text)]
+
+    def in_statement(self, statement: Statement) -> list[Clause]:
+        return [clause for clause in self.clauses if clause.statement == statement.index]
 
     def first(self, pattern: str) -> int:
         compiled = re.compile(pattern, re.I)
@@ -175,7 +184,7 @@ def _vague(spec: Spec) -> Iterator[Finding]:
         gaps: tuple[str, ...] = ()
         if sure and (when := _vague_expiry(spec, statement, words)):
             words = [word for word in words if word not in when]
-            if spec.says(EXPIRY):  # another sentence gives the exact time
+            if spec.links.says("reset", EXPIRY):  # another sentence gives the exact time
                 if not words:
                     continue
             else:
@@ -191,7 +200,8 @@ def _vague(spec: Spec) -> Iterator[Finding]:
 
 def _vague_expiry(spec: Spec, statement: Statement, words: list[str]) -> list[str]:
     """"The link should expire after some time" leaves one gap, and the reset link rule already asks about it."""
-    if not re.search(r"\bexpir|\bvalid\b|\bstops? working\b", statement.stated, re.I) or not spec.says(RESET_FLOW) or not spec.says(r"\b(?:link|token)\b"):
+    about_reset = spec.links.resets and any(part.statement == statement.index for part in spec.links.about("reset"))
+    if not about_reset or not re.search(r"\bexpir|\bvalid\b|\bstops? working\b", statement.stated, re.I) or not spec.links.says("reset", LINK):
         return []
     return [word for word in words if word in {"some time", "a while", "soon", "eventually", "quickly", "promptly"}]
 
@@ -229,9 +239,11 @@ def _pronoun(spec: Spec) -> Iterator[Finding]:
 SURE_SENSITIVE = {"delete", "export", "invite", "transfer", "approve", "revoke", "refund", "grant", "promote", "ban"}
 MAYBE_SENSITIVE = {"share", "archive", "publish", "assign", "suspend", "demote"}
 OWN_ITEM = re.compile(r"\btheir own\b|\bthey (?:own|created|uploaded|wrote|made|posted)\b|\b(?:cart|basket|bag|wish ?list|watch ?list|favou?rites|shortlist)\b", re.I)
-PUBLIC_LINK = r"\b(?:public|shareable|shared)\b.{0,40}\blink\b|\blink\b.{0,40}\bpublic\b|\bwithout (?:signing in|login|logging in|authentication|an account)\b"
 HTTP_ERROR = r"\b[45]\d\d (?:errors?|responses?|status|pages?|codes?|not found|forbidden|unauthori[sz]ed)\b|\b(?:errors?|status(?: code)?|code|http|returns?|gets?|sees?|responds? with|shows?)(?: is| an?)? [45]\d\d(?=\s*(?:[.,;:)]|$|\b(?:and|or|when|if|with|for)\b))"
 DENIAL = rf"{HTTP_ERROR}|\b(?:access denied|permissions?|not (?:allowed|permitted|authori[sz]ed)|unauthori[sz]ed|roles?)\b"
+
+
+ANYTHING = {"it", "them", "anything", "something", "item", "content", "data", "record"}  # words that can stand for the thing itself
 
 
 def _is_own(spec: Spec, clause: Clause) -> bool:
@@ -256,7 +268,7 @@ def _permission(spec: Spec) -> Iterator[Finding]:
         if not (broad or members) or not (sensitive or action in MAYBE_SENSITIVE) or clause.object.head in {"friend", "family"}:
             continue
         bounded = any(
-            other.object and (other.exclusive or other.negative) and (canonical(other.verb) == action or other.object.head == clause.object.head)
+            other.object and (other.exclusive or other.negative) and (other.object.head == clause.object.head or canonical(other.verb) == action and other.object.head in ANYTHING)
             for other in spec.clauses
         )
         if bounded:
@@ -280,8 +292,7 @@ AGREES = r"accept\w*|approv\w*|confirm\w*|consent\w*|declin\w*|reject\w*|agree\w
 
 
 def _consent(spec: Spec) -> Iterator[Finding]:
-    if spec.says(rf"\b(?:{RECEIVER})\b[^.]{{0,60}}\b(?:{AGREES})\b|\b(?:until|once|unless|after|when)\b[^.]{{0,30}}\baccept(?:s|ed)\b"):
-        return
+    agreed = spec.matching(rf"\b(?:{RECEIVER})\b[^.]{{0,60}}\b(?:{AGREES})\b|\b(?:until|once|unless|after|when)\b[^.]{{0,30}}\baccept(?:s|ed)?\b")
     for clause in spec.grants + [clause for clause in spec.clauses if clause.passive]:
         if clause.negative or not clause.object:
             continue
@@ -291,6 +302,8 @@ def _consent(spec: Spec) -> Iterator[Finding]:
         raises_role = clause.verb in {"promote", "grant"} or clause.object.head in {"role", "right"} and moves
         if not (moves and gives_control or clause.verb == "transfer" and to_person or raises_role):
             continue
+        if any(_accepts_this(statement.text, clause) for statement in agreed):
+            return
         yield Finding(
             "consent", IssueType.consent_gap, Severity.critical, "Receiving party consent is unspecified", (clause.statement,),
             "Someone can be handed ownership or control without the spec saying whether they must accept first.",
@@ -301,24 +314,53 @@ def _consent(spec: Spec) -> Iterator[Finding]:
         return
 
 
+def _accepts_this(text: str, clause: Clause) -> bool:
+    """"They have accepted the invitation" says nothing about accepting ownership."""
+    after = re.search(rf"\b(?:{AGREES})\s+(?=(?:the|an?|their|his|her|its|this|that|any|all|each)\s)", text, re.I)
+    before = re.search(rf"\b(?P<thing>(?:the|an?|their|this|that|any|each)\s+(?:[\w-]+\s+){{1,3}}?)(?:is|are|was|were|has been|have been|gets?)\s+(?:{AGREES})", text, re.I)
+    phrase = noun_phrase(text[after.end() :] if after else before.group("thing")) if after or before else None
+    if not phrase or phrase.person or phrase.head in {"transfer", "request", "change", "offer", "handover", "ownership", "control", "role", "right", "responsibility", "nomination"}:
+        return True
+    written = {singular(word) for word in re.findall(r"[a-z]+", clause.text.lower())}
+    return phrase.head in written or phrase.head in {"invite", "invitation"} and clause.object.head not in {"ownership", "control"} and clause.verb != "transfer"
+
+
 DELETES = r"\b(?:delet\w+|remov(?:e[sd]?|al|ing)|eras\w+|destroy\w*)\b"
 
 
+CONFIRMATION = r"\bconfirmation (?:email|link|message)\b|\bconfirm email\b|\bemail before\b|\breceives? (?:a )?confirmation\b"
+APPROVES = r"\b(?:must|needs? to|required to|has to|have to)\s+(?:click|approve|confirm|verify)|\b(?:click|approve|confirm|verify|clicks|approves|confirms|verifies)\s+(?:the )?(?:link|email|deletion)\b"
+
+
 def _destructive(spec: Spec) -> Iterator[Finding]:
-    if spec.says(r"\b(?:must|needs? to|required to|has to|have to)\s+(?:click|approve|confirm|verify)|\b(?:click|approve|confirm|verify|clicks|approves|confirms|verifies)\s+(?:the )?(?:link|email|deletion)\b"):
-        return
     for position, statement in enumerate(spec.statements):
-        if not re.search(r"\bconfirmation (?:email|link|message)\b|\bconfirm email\b|\bemail before\b|\breceives? (?:a )?confirmation\b", statement.text, re.I):
+        if not re.search(CONFIRMATION, statement.text, re.I) or not _confirms_deletion(spec, position):
             continue
-        nearby = " ".join(item.text for item in spec.statements[max(0, position - 1) : position + 1])
-        if re.search(DELETES, nearby, re.I):
-            yield Finding(
-                "destructive", IssueType.consent_gap, Severity.critical, "Destructive confirmation consent is ambiguous", (statement.index,),
-                "A confirmation is sent, but the spec does not say whether the deletion waits for the person to approve it.",
-                "Say whether deletion waits for an explicit click, how long the confirmation is valid, and what happens if it is ignored.",
-                "Must the person click or approve before anything is deleted?",
-            )
-            return
+        # The approval belongs to this deletion when it says so, or when it comes with or after the confirmation.
+        if any(re.search(DELETES, item.text, re.I) or item.index >= statement.index for item in spec.matching(APPROVES)):
+            continue
+        yield Finding(
+            "destructive", IssueType.consent_gap, Severity.critical, "Destructive confirmation consent is ambiguous", (statement.index,),
+            "A confirmation is sent, but the spec does not say whether the deletion waits for the person to approve it.",
+            "Say whether deletion waits for an explicit click, how long the confirmation is valid, and what happens if it is ignored.",
+            "Must the person click or approve before anything is deleted?",
+        )
+        return
+
+
+def _confirms_deletion(spec: Spec, position: int) -> bool:
+    """A confirmation is about a deletion when it says so, or follows one and names no other person or event."""
+    statement = spec.statements[position]
+    if re.search(DELETES, statement.text, re.I):
+        return True
+    before = spec.statements[position - 1] if position else None
+    if before is None or not re.search(DELETES, before.text, re.I):
+        return False
+    if re.search(r"\b(?:an?|the|their)\s+[\w-]+\s+confirmation\b|\b(?:after|when|once|if|for|of)\s+(?!(?:it|that|this|they|them|the deletion|the request)\b)", statement.text, re.I):
+        return False
+    known = {actor.head for clause in spec.in_statement(before) for actor in clause.actors} | {phrase.head for clause in spec.in_statement(before) if (phrase := clause.object)}
+    people = {actor.head for clause in spec.in_statement(statement) for actor in clause.actors if spec.is_person(actor)}
+    return people <= known | BROAD_PEOPLE | {"we", "they"}
 
 
 # States, data, failure
@@ -460,8 +502,14 @@ CONTROLS = (
 )
 
 
+def _personal_history(spec: Spec, statement: Statement) -> bool:
+    """"Shoppers can view their order history" is a page, not an audit log."""
+    clauses = [clause for clause in spec.in_statement(statement) if clause.object and clause.object.head == "history" and clause.object.owned and clause.verb in READ_ONLY]
+    return bool(clauses) and not re.search(CONTROLS, re.sub(r"\bhistory\b", " ", statement.text, flags=re.I), re.I)
+
+
 def _security(spec: Spec) -> Iterator[Finding]:
-    if spec.says(CONTROLS):
+    if any(not _personal_history(spec, statement) for statement in spec.matching(CONTROLS)):
         return
     for clause in spec.grants:
         if clause.negative or not clause.object or _is_own(spec, clause) or clause.force == "imperative":
@@ -498,7 +546,11 @@ def _contradiction(spec: Spec) -> Iterator[Finding]:
 
 def _shared_content(spec: Spec) -> Iterator[Finding]:
     people = r"(?:user|account|member|profile)s?"
-    deleted = spec.says(rf"{DELETES}.{{0,80}}\b{people}\b|\b{people}\b.{{0,80}}{DELETES}")
+    ends = r"(?=\s*(?:[.,;:)]|$|(?:and|or|but|from|in|at|on|after|before|then|with|for|when|if|who|by|permanently|forever|is|are|immediately|within)\b))"
+    deleted = spec.says(
+        rf"{DELETES}\s+(?:(?:an?|the|their|his|her|its|your|my|any|all|own|other|another|old|inactive)\s+){{0,3}}(?:\w+\s)?{people}\b{ends}"
+        rf"|\b{people}\b\s+(?:(?:can|will|must|may|has|have)\s+)?(?:is|are|was|were|gets?|been|being|be)\s+(?:permanently |later )?{DELETES}|\b{people} (?:deletion|removal)\b"
+    )
     content = r"(?:shared (?:content|files|posts|documents)|comments|messages|posts|content)"
     stays = rf"\b{content}\b.{{0,100}}\b(?:remains?|visible|kept|preserved)\b|\b(?:remains?|kept|preserved)\b.{{0,60}}\b{content}\b"
     if deleted and spec.says(stays) and not spec.says(r"\b(?:owned by|transferred to|attributed to|orphan\w*|system-owned|workspace-owned|edit permission|moderation)\b"):
@@ -520,7 +572,7 @@ def _member_removal(spec: Spec) -> Iterator[Finding]:
         return
     where = (removals[0].statement,)
     who = removals[0].object.label
-    if not spec.says(r"\b(?:rejoin|re-?invited?|(?:created|owned) content|their (?:files|work|content|projects|tasks|comments|data)|reassigned)\b"):
+    if not any(_after_removal(spec, removals[0], statement) for statement in spec.matching(r"\b(?:rejoin|re-?invited?|(?:created|owned) content|their (?:files|work|content|projects|tasks|comments|data)|reassigned)\b")):
         yield Finding(
             "member_removal", IssueType.lifecycle_gap, Severity.high, "Member removal lifecycle is undefined", where,
             f"Removing a {who} ends their access, but the spec does not say what happens to their work or whether they can come back.",
@@ -528,13 +580,22 @@ def _member_removal(spec: Spec) -> Iterator[Finding]:
             f"What happens to the removed {who} and to what they created?",
         )
     protected = r"(?:owners?|admins?|themselves|themself|self|last admin|sole admin)"
-    if not spec.says(rf"\b{protected}\b[^.]{{0,100}}\b(?:cannot|can't|must not|not allowed|protected|except|unless)\b|\b(?:cannot|can't|must not|not allowed|protected|except|unless)\b[^.]{{0,100}}\b{protected}\b"):
+    limits = spec.matching(rf"\b{protected}\b[^.]{{0,100}}\b(?:cannot|can't|must not|not allowed|protected|except|unless)\b|\b(?:cannot|can't|must not|not allowed|protected|except|unless)\b[^.]{{0,100}}\b{protected}\b")
+    if not any(re.search(rf"{DELETES}|\b(?:kick\w*|revok\w*|ban\w*|boot\w*|leav\w+|demot\w+|themsel\w+|last|sole|protected)\b", statement.text, re.I) for statement in limits):
         yield Finding(
             "protected_members", IssueType.permission_gap, Severity.high, "Protected member removal rules are undefined", where,
             "The spec does not say whether owners, other admins, or the last remaining admin can be removed.",
             "Say whether people can remove themselves, an owner, another admin, or the last admin.",
             "Who cannot be removed?",
         )
+
+
+def _after_removal(spec: Spec, removal: Clause, statement: Statement) -> bool:
+    """"Authors can edit their comments" is about authors, not about what a removed member leaves behind."""
+    if re.search(rf"{DELETES}|\b(?:rejoin|re-?invited?|former|leav\w+)\b", statement.text, re.I):
+        return True
+    known = {actor.head for actor in removal.actors} | {removal.object.head}
+    return all(actor.head in known or not spec.is_person(actor) for clause in spec.in_statement(statement) if clause.grants_action for actor in clause.actors)
 
 
 def _uploader_delete(spec: Spec) -> Iterator[Finding]:
@@ -545,7 +606,10 @@ def _uploader_delete(spec: Spec) -> Iterator[Finding]:
         actors = " ".join(actor.text for actor in clause.actors)
         if not re.search(uploader, actors, re.I) and not any(actor.head == "uploader" for actor in clause.actors):
             continue
-        if len(clause.actors) > 1 or spec.says(r"\b(?:admin|owner|moderator)s?\b[^.]{0,80}\b(?:delete|remove)\b|\b(?:uploader|member|user)\b[^.]{0,80}\b(?:leaves|deactivated|loses access)\b"):
+        thing = re.escape(clause.object.head) if clause.object else "file"
+        by_admin = spec.matching(r"\b(?:admin|owner|moderator)s?\b[^.]{0,80}\b(?:delete|remove)\b")
+        covered = any(re.search(rf"\b(?:{thing}s?|files?|uploads?|it|them|{'|'.join(sorted(ANYTHING))})\b", statement.text, re.I) for statement in by_admin)
+        if len(clause.actors) > 1 or covered or spec.says(r"\b(?:uploader|member|user)\b[^.]{0,80}\b(?:leaves|deactivated|loses access)\b"):
             return
         yield Finding(
             "uploader_delete", IssueType.permission_gap, Severity.high, "File deletion permissions are underspecified", (clause.statement,),
@@ -560,41 +624,53 @@ def _shared_delete(spec: Spec) -> Iterator[Finding]:
     shared = r"\bfiles?\b[^.]{0,120}\bshared?\b|\bshared?\b[^.]{0,120}\bfiles?\b"
     gone = r"\b(?:deleted?|removed?)\b[^.]{0,80}\b(?:permanent(?:ly)?|gone)\b|\b(?:permanent(?:ly)?|gone)\b[^.]{0,80}\b(?:deleted?|removed?)\b"
     policy = r"\b(?:for everyone|for all members|all members lose access|shared links? (?:are )?(?:removed|revoked|invalidated)|references? (?:are )?(?:removed|preserved)|only removes? (?:the )?uploader|ownership transfers?)\b"
-    if spec.says(shared) and spec.says(gone) and not spec.says(policy):
+    lost = [statement for statement in spec.matching(gone) if _about_files(spec, statement)]
+    if spec.says(shared) and lost and not spec.says(policy):
         yield Finding(
             "shared_delete", IssueType.contradiction, Severity.critical, "Shared file deletion semantics conflict",
-            tuple(dict.fromkeys((spec.first(shared), spec.first(gone)))),
+            tuple(dict.fromkeys((spec.first(shared), lost[0].index))),
             "Files can be shared and also deleted for good. The spec does not say what the people they were shared with are left with.",
             "Say whether deleting a shared file removes it for everyone, breaks shared links, or needs a new owner first.",
             "When a shared file is deleted, what happens for everyone it was shared with?",
         )
 
 
+def _about_files(spec: Spec, statement: Statement) -> bool:
+    if re.search(r"\b(?:files?|uploads?|attachments?|it|they|them|this)\b", statement.text, re.I):
+        return True
+    things = [phrase for clause in spec.in_statement(statement) for phrase in (clause.subject, clause.object) if phrase and phrase.head and not spec.is_person(phrase)]
+    return not things
+
+
 # Accounts and links
 
-RESET_FLOW = r"\bpassword\b[^.]{0,80}\breset\b|\breset\b[^.]{0,80}\b(?:password|link)\b|\bforg[eo]t\w*\b[^.]{0,80}\bpassword\b"
+LINK = r"\b(?:links?|tokens?)\b"
 EXPIRY = r"\b(?:expir\w+|valid for)\b[^.]{0,50}\b\d+\s*(?:minutes?|hours?|days?|m|h|d)\b"
 
 
 def _reset(spec: Spec) -> Iterator[Finding]:
-    if not spec.says(RESET_FLOW):
+    links = spec.links
+    if not links.resets:
         return
-    once = spec.says(r"\b(?:one[- ]time|single[- ]use|(?:used|works?|valid) (?:only )?once|only once|once (?:it|they) (?:has|have|is|are) (?:been )?used|can(?:not|'t) be reused|invalidated? after use)\b")
-    replaced = spec.says(r"\b(?:new|latest|another|newer)\s+(?:reset )?(?:link|token|request)\b[^.]{0,80}\b(?:invalidates?|revokes?|replaces?|cancels?)\b|\b(?:invalidates?|revokes?|replaces?|cancels?)\b[^.]{0,80}\b(?:previous|older|old|earlier)\s+(?:reset )?(?:links?|tokens?|requests?)\b")
-    if spec.says(r"\b(?:link|token)\b") and not (spec.says(EXPIRY) and once and replaced):
+    once = links.says("reset", r"\b(?:one[- ]time|single[- ]use|(?:used|works?|valid) (?:only )?once|only once|once (?:it|they) (?:has|have|is|are) (?:been )?used|can(?:not|'t) be reused|invalidated? after use)\b")
+    replaced = links.says("reset", r"\b(?:new|latest|another|newer)\s+(?:reset )?(?:link|token|request)\b[^.]{0,80}\b(?:invalidates?|revokes?|replaces?|cancels?)\b|\b(?:invalidates?|revokes?|replaces?|cancels?)\b[^.]{0,80}\b(?:previous|older|old|earlier)\s+(?:reset )?(?:links?|tokens?|requests?)\b")
+    expires = links.says("reset", EXPIRY)
+    where = links.where("reset", LINK)
+    if where is not None and not (expires and once and replaced):
         yield Finding(
-            "reset_link", IssueType.lifecycle_gap, Severity.high, "Reset link lifecycle is incomplete", (spec.first(r"\blink\b|\btoken\b"),),
+            "reset_link", IssueType.lifecycle_gap, Severity.high, "Reset link lifecycle is incomplete", (where,),
             "A reset link gives access to an account. The spec does not fully say when it expires, whether it works once, and whether a new one replaces it.",
             "Give the exact expiry time, say whether the link works once, and whether a new request cancels older links.",
             "When does a reset link stop working?",
-            gaps=tuple(gap for gap, known in (("expiry", spec.says(EXPIRY)), ("once", once), ("replaced", replaced)) if not known),
+            gaps=tuple(gap for gap, known in (("expiry", expires), ("once", once), ("replaced", replaced)) if not known),
         )
     neutral = spec.says(r"\b(?:same (?:response|message)|generic (?:response|message)|neutral (?:response|message)|whether or not|known and unknown|unknown (?:email|address)|(?:do(?:es)?|must) not (?:reveal|say)|without revealing|enumeration)\b")
-    throttled = spec.says(r"\b(?:rate[- ]limit\w*|throttl\w*|cooldown|captcha|(?:requests?|emails?|times|attempts) (?:per|an|every|within an?) (?:minute|hour|day))\b")
+    throttled = links.says("reset", r"\b(?:rate[- ]limit\w*|throttl\w*|cooldown|captcha|(?:requests?|emails?|times|attempts) (?:per|an|every|within an?) (?:minute|hour|day))\b")
+    asked = links.where("reset", r"\brequest\w*\b[^.]{0,40}\breset\b|\breset link\b|\bemail\b|\bforg[eo]t\w*\b")
     if not (neutral and throttled):
         yield Finding(
             "reset_identity", IssueType.permission_gap, Severity.high, "Password reset identity disclosure is undefined",
-            (spec.first(r"\brequest\w*\b[^.]{0,40}\breset\b|\breset link\b|\bemail\b|\bforg[eo]t\w*\b"),),
+            (asked if asked is not None else links.about("reset")[0].statement,),
             "A reset form can reveal which email addresses have accounts unless the reply is the same for all of them.",
             "Show the same reply for known and unknown emails, and limit repeated requests.",
             "What does someone see when the email has no account?",
@@ -604,7 +680,9 @@ def _reset(spec: Spec) -> Iterator[Finding]:
 
 def _password_reuse(spec: Spec) -> Iterator[Finding]:
     rule = r"\b(?:can't|cannot|must not|not allowed to|should not|shouldn't)\b[^.]{0,40}\breuse\b[^.]{0,80}\bpasswords?\b|\bold password\b"
-    if spec.says(rule) and not spec.says(r"\b(?:current password|existing password|same password|(?:last|previous|prior) (?:\d+|two|three|five|ten) passwords?|password history)\b"):
+    known = spec.matching(r"\b(?:current password|existing password|same password|(?:last|previous|prior) (?:\d+|two|three|five|ten) passwords?|password history)\b")
+    # "They type their current password to change their email" is about something else.
+    if spec.says(rule) and not any(re.search(r"\b(?:last|previous|prior|history|reuse|again|cannot|can't|must not|not allowed|differ\w*|block\w*)\b", item.text, re.I) for item in known):
         yield Finding(
             "password_reuse", IssueType.data_constraint_gap, Severity.medium, "Password reuse rule is underspecified", (spec.first(rule),),
             "'Old password' could mean the current one, the last few, or every password ever used.",
@@ -615,9 +693,10 @@ def _password_reuse(spec: Spec) -> Iterator[Finding]:
 
 def _auto_login(spec: Spec) -> Iterator[Finding]:
     rule = r"\b(?:logged in automatically|automatically logged in|auto[- ]?login|logs? (?:them|the user) in)\b"
-    if spec.says(rule) and not spec.says(r"\b(?:sessions?|mfa|2fa|two[- ]factor|multi-factor|re-?auth\w*|device|log(?:ged)? out|logout)\b"):
+    where = spec.links.where("reset", rule)  # signing in after joining has no other sessions to worry about
+    if where is not None and not spec.says(r"\b(?:sessions?|mfa|2fa|two[- ]factor|multi-factor|re-?auth\w*|device|log(?:ged)? out|logout)\b"):
         yield Finding(
-            "auto_login", IssueType.permission_gap, Severity.high, "Post-reset session behavior is undefined", (spec.first(rule),),
+            "auto_login", IssueType.permission_gap, Severity.high, "Post-reset session behavior is undefined", (where,),
             "Signing someone in automatically changes who has access, but the spec does not cover their other sessions or two-factor checks.",
             "Say whether other sessions are signed out and whether two-factor authentication still applies.",
             "What happens to the person's other sessions?",
@@ -625,9 +704,10 @@ def _auto_login(spec: Spec) -> Iterator[Finding]:
 
 
 def _public_link(spec: Spec) -> Iterator[Finding]:
-    if spec.says(PUBLIC_LINK) and spec.says(r"\blinks?\b") and not spec.says(r"\b(?:expir\w+|valid for|revok\w+|disabled?|invalidated?|rotated?|regenerated?)\b"):
+    where = spec.links.where("public", LINK)
+    if where is not None and not spec.links.says("public", r"\b(?:expir\w+|valid for|revok\w+|disabled?|invalidated?|rotated?|regenerated?)\b"):
         yield Finding(
-            "public_link", IssueType.lifecycle_gap, Severity.high, "Public link lifecycle is incomplete", (spec.first(PUBLIC_LINK),),
+            "public_link", IssueType.lifecycle_gap, Severity.high, "Public link lifecycle is incomplete", (where,),
             "A public link gives access without an account, but the spec does not say when it stops working or who can turn it off.",
             "Say when the link expires, who can revoke it, and what someone with an old link sees.",
             "When does a public link stop working, and who can turn it off?",
