@@ -1,0 +1,39 @@
+"""Write the public addresses into the page, once both services exist.
+
+python -m scripts.set_addresses --site https://your-page.vercel.app --api https://your-service.onrender.com
+"""
+
+import argparse
+import json
+from pathlib import Path
+import re
+
+STATIC = Path(__file__).resolve().parents[1] / "frontend" / "static"
+
+
+def _origin(address: str) -> str:
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]+/?", address):
+        raise ValueError(f"This is not a site address such as https://example.com: {address!r}")
+    return address.rstrip("/")
+
+
+def set_addresses(site: str, api: str, folder: Path = STATIC) -> None:
+    site, api = _origin(site), _origin(api)
+    page = (folder / "index.html").read_text(encoding="utf-8")
+    for name, value in (("og:url", f"{site}/"), ("og:image", f"{site}/static/share.png")):
+        page, found = re.subn(rf'(<meta property="{name}" content=")[^"]*', rf"\g<1>{value}", page)
+        if found != 1:
+            raise ValueError(f"index.html should have exactly one {name}")
+    config = (folder / "config.js").read_text(encoding="utf-8")
+    config = re.sub(r"\{.*\}", lambda _: json.dumps({"apiBaseUrl": api}, indent=2), config, flags=re.S)
+    (folder / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    (folder / "config.js").write_text(config, encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    options = argparse.ArgumentParser(description="Write the public addresses into the page.")
+    options.add_argument("--site", required=True, help="where the page is, for example https://your-page.vercel.app")
+    options.add_argument("--api", required=True, help="where the API is, for example https://your-service.onrender.com")
+    chosen = options.parse_args()
+    set_addresses(chosen.site, chosen.api)
+    print("Wrote index.html and config.js. Commit both.")
