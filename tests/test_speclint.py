@@ -1,3 +1,11 @@
+"""The 21 tests SpecLint had before the launch work.
+
+Two of them were changed in commit b557d58 (Phase 1) because they required wrong wording: the password
+reset test expected the object "password reset token" for a spec that says "reset link", and the vague
+spec test expected the filler "Primary object: unspecified." The three decision log tests and
+the storage outage test have sent a workspace key since Phase 3, because nothing is saved without one.
+"""
+
 from datetime import date, timedelta
 import os
 import sqlite3
@@ -15,6 +23,8 @@ from backend.app.analyzer import SpecInputError, analyze_spec
 from backend.app.main import app
 from backend.app.models import ProjectDomain, RiskOverlay, Strictness
 
+WORKSPACE = {"X-SpecLint-Workspace": "0123456789abcdef" * 4}
+
 
 class SpecLintTests(unittest.TestCase):
     def test_invite_spec_flags_missing_edges(self):
@@ -23,9 +33,9 @@ class SpecLintTests(unittest.TestCase):
             spec_text="Users can invite teammates to a workspace. Guests can view projects.",
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Permission boundary is underspecified", issue_titles)
-        self.assertIn("Invitation lifecycle is incomplete", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("permission", issue_rules)
+        self.assertIn("lifecycle", issue_rules)
         self.assertGreaterEqual(len(report.acceptance_tests), 3)
         self.assertLess(report.score, 90)
 
@@ -51,7 +61,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertTrue(payload["rewritten_spec"])
 
     def test_api_analysis_survives_storage_outage(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         with patch("backend.app.main.save_spec_version", side_effect=sqlite3.OperationalError("disk I/O error")):
             response = client.post(
                 "/api/analyze",
@@ -110,7 +120,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertEqual(softened_issue.context_note, "Softened for internal tooling domain.")
 
     def test_suppression_decision_log_can_accept_and_reopen_risk(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         analysis = client.post(
             "/api/analyze",
             json={
@@ -170,7 +180,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertEqual(reopened.json()["reopened_reason"], "Workspace ownership rules changed.")
 
     def test_requirement_decisions_can_be_logged_and_exported(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         analysis = client.post(
             "/api/analyze",
             json={
@@ -223,7 +233,7 @@ class SpecLintTests(unittest.TestCase):
         self.assertIn("SpecLint Requirements Decisions", exported.text)
 
     def test_evidence_hash_review_carries_decisions_across_spec_versions(self):
-        client = TestClient(app)
+        client = TestClient(app, headers=WORKSPACE)
         title = "Reviewable workspace removal"
         base_spec = (
             "Admins can remove members from a workspace. "
@@ -350,10 +360,10 @@ class SpecLintTests(unittest.TestCase):
             strictness=Strictness.ruthless,
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Permission boundary is underspecified", issue_titles)
-        self.assertIn("Public link lifecycle is incomplete", issue_titles)
-        self.assertIn("Security and abuse controls are unstated", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("permission", issue_rules)
+        self.assertIn("public_link", issue_rules)
+        self.assertIn("security", issue_rules)
         self.assertIn("open", report.intent.actions)
         self.assertIn("share", report.intent.actions)
         self.assertNotIn("sign", report.intent.actions)
@@ -378,7 +388,7 @@ class SpecLintTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["detail"], "IMPROPER INPUT")
+        self.assertIn("doesn't read as a requirement yet", response.json()["detail"])
 
     def test_rejects_text_with_no_extractable_requirement_intent(self):
         client = TestClient(app)
@@ -396,7 +406,7 @@ class SpecLintTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["detail"], "IMPROPER INPUT")
+        self.assertIn("doesn't read as a requirement yet", response.json()["detail"])
 
     def test_slang_adaptive_input_extracts_canonical_intent(self):
         report = analyze_spec(
@@ -459,10 +469,10 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
+        issue_rules = {issue.rule for issue in report.issues}
         issue_types = {issue.type.value for issue in report.issues}
-        self.assertIn("Destructive confirmation consent is ambiguous", issue_titles)
-        self.assertIn("Shared content ownership after deletion is undefined", issue_titles)
+        self.assertIn("destructive", issue_rules)
+        self.assertIn("shared_content", issue_rules)
         self.assertIn("consent_gap", issue_types)
         self.assertIn("lifecycle_gap", issue_types)
         self.assertLess(report.score, 70)
@@ -501,10 +511,10 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Member removal lifecycle is undefined", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("member_removal", issue_rules)
         failure_issue = next(
-            issue for issue in report.issues if issue.title == "Failure behavior is not specified"
+            issue for issue in report.issues if issue.rule == "failure"
         )
         self.assertIn("email with a link", failure_issue.evidence)
         self.assertNotIn("Members can see who else is in the project", failure_issue.evidence)
@@ -520,12 +530,12 @@ class SpecLintTests(unittest.TestCase):
             strictness=Strictness.ruthless,
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Member removal lifecycle is undefined", issue_titles)
-        self.assertIn("Protected member removal rules are undefined", issue_titles)
-        self.assertIn("Security and abuse controls are unstated", issue_titles)
-        self.assertNotIn("Permission boundary is underspecified", issue_titles)
-        self.assertNotIn("Data constraints are missing", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("member_removal", issue_rules)
+        self.assertIn("protected_members", issue_rules)
+        self.assertIn("security", issue_rules)
+        self.assertNotIn("permission", issue_rules)
+        self.assertNotIn("data_constraints", issue_rules)
         self.assertEqual(report.intent.actions, ["remove"])
         self.assertLess(report.score, 35)
 
@@ -541,15 +551,15 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Reset link lifecycle is incomplete", issue_titles)
-        self.assertIn("Password reset identity disclosure is undefined", issue_titles)
-        self.assertIn("Password reuse rule is underspecified", issue_titles)
-        self.assertIn("Post-reset session behavior is undefined", issue_titles)
-        self.assertIn("Unverifiable language needs a measurable target", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("reset_link", issue_rules)
+        self.assertIn("reset_identity", issue_rules)
+        self.assertIn("password_reuse", issue_rules)
+        self.assertIn("auto_login", issue_rules)
+        self.assertIn("vague", issue_rules)
         self.assertLess(report.score, 40)
         self.assertEqual(report.verdict, "does_not_compile")
-        self.assertIn("Primary object: password reset token.", report.rewritten_spec)
+        self.assertIn("Primary object: reset link.", report.rewritten_spec)
         self.assertNotIn("reset the password reset token", report.rewritten_spec)
 
     def test_file_upload_prefers_file_and_flags_shared_delete_gaps(self):
@@ -564,11 +574,11 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Supported file types are undefined", issue_titles)
-        self.assertIn("File deletion permissions are underspecified", issue_titles)
-        self.assertIn("Shared file deletion semantics conflict", issue_titles)
-        self.assertIn("Unverifiable language needs a measurable target", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("file_types", issue_rules)
+        self.assertIn("uploader_delete", issue_rules)
+        self.assertIn("shared_delete", issue_rules)
+        self.assertIn("vague", issue_rules)
         self.assertEqual(report.verdict, "does_not_compile")
         self.assertIn("delete", report.intent.actions)
         self.assertIn("share", report.intent.actions)
@@ -595,14 +605,15 @@ class SpecLintTests(unittest.TestCase):
 
         self.assertIn("Primary object: review.", review_report.rewritten_spec)
         self.assertIn("Primary object: member.", member_report.rewritten_spec)
-        self.assertIn("Primary object: unspecified.", vague_report.rewritten_spec)
+        self.assertIsNone(vague_report.reading.object)
+        self.assertNotIn("unspecified", vague_report.rewritten_spec)
         self.assertIn(
-            "Primary object could not be determined. Spec may be too vague to compile.",
-            {issue.title for issue in vague_report.issues},
+            "primary_object",
+            {issue.rule for issue in vague_report.issues},
         )
         self.assertEqual(vague_report.verdict, "does_not_compile")
         self.assertNotIn("Primary object: user.", vague_report.rewritten_spec)
-        self.assertTrue(
+        self.assertFalse(
             any("complete the requested action" in test.when for test in vague_report.acceptance_tests)
         )
 

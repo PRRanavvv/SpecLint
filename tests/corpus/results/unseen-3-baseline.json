@@ -1,0 +1,93 @@
+{
+  "specs": 20,
+  "rejected": [
+    "u3-notes",
+    "u3-auction"
+  ],
+  "rules": {
+    "actor": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 8,
+      "unsure": 0
+    },
+    "contradiction": {
+      "expected": 6,
+      "found": 1,
+      "missed": 5,
+      "missed_but_unsure": 0,
+      "false_positives": 2,
+      "unsure": 0
+    },
+    "data_constraints": {
+      "expected": 2,
+      "found": 0,
+      "missed": 2,
+      "missed_but_unsure": 0,
+      "false_positives": 4,
+      "unsure": 0
+    },
+    "failure": {
+      "expected": 9,
+      "found": 7,
+      "missed": 2,
+      "missed_but_unsure": 0,
+      "false_positives": 8,
+      "unsure": 0
+    },
+    "lifecycle": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 1,
+      "unsure": 0
+    },
+    "permission": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 3,
+      "unsure": 0
+    },
+    "primary_object": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 12,
+      "unsure": 0
+    },
+    "pronoun": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 2,
+      "unsure": 0
+    },
+    "security": {
+      "expected": 2,
+      "found": 1,
+      "missed": 1,
+      "missed_but_unsure": 0,
+      "false_positives": 2,
+      "unsure": 0
+    },
+    "vague": {
+      "expected": 2,
+      "found": 1,
+      "missed": 1,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    }
+  },
+  "good_specs": 7,
+  "good_specs_that_compile": 0,
+  "readings_checked": 19,
+  "readings_correct": 0
+}

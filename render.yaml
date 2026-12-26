@@ -10,3 +10,7 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.11
+      # The sites whose pages may call this API, separated by commas: the page's address on Vercel. See DEPLOY.md.
+      # The page this service serves itself always works.
+      - key: SPECLINT_ALLOWED_ORIGINS
+        sync: false

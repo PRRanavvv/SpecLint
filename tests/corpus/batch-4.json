@@ -1,0 +1,304 @@
+[
+ {
+  "id": "u4-vet",
+  "title": "Vet appointments",
+  "quality": "good",
+  "spec": "Pet owners can book a vet appointment up to 60 days ahead. Each appointment lasts 20 minutes. Owners can cancel or move an appointment until 4 hours before it starts. If the slot is taken while they are booking, the page shows the next three free slots. A reminder is sent by text message 24 hours before.",
+  "expect": [],
+  "reading": {
+   "actor": "pet owner",
+   "object": "vet appointment"
+  }
+ },
+ {
+  "id": "u4-bin",
+  "title": "Bin collection reminders",
+  "quality": "good",
+  "spec": "The council app reminds residents at 19:00 on the evening before a collection. Residents can pick which bins they want reminders for. When a collection is moved because of a holiday, the reminder moves with it. If a phone has been offline, the reminder appears as soon as it reconnects, unless the collection has already happened.",
+  "expect": [],
+  "reading": {
+   "actor": "council app",
+   "object": "resident"
+  }
+ },
+ {
+  "id": "u4-dose",
+  "title": "Insulin log",
+  "quality": "good",
+  "spec": [
+   "# Insulin log",
+   "",
+   "- Patients can log a dose between 0.5 and 60 units.",
+   "- A dose outside that range is refused with the message \"Check the number of units\".",
+   "- Patients can correct an entry for 24 hours. After that, only their nurse can correct it.",
+   "- Every correction keeps the old value, the new value and who made it.",
+   "- If the phone has no connection, entries are kept on the phone and sent when it is back."
+  ],
+  "expect": [],
+  "optional": [
+   "contradiction"
+  ],
+  "reading": {
+   "actor": "patient",
+   "object": "dose"
+  }
+ },
+ {
+  "id": "u4-theatre",
+  "title": "Seat map",
+  "quality": "good",
+  "spec": "Box office staff can block up to 20 seats per show. A blocked seat cannot be sold online. Only the house manager can release a blocked seat. If a seat was sold before it was blocked, the screen says 'Already sold' and the seat stays with the buyer.",
+  "expect": [],
+  "reading": {
+   "actor": "box office staff",
+   "object": "seat"
+  }
+ },
+ {
+  "id": "u4-lock",
+  "title": "Bike lock",
+  "quality": "good",
+  "spec": "The lock opens when the rider scans the code on the frame. It closes by itself after 10 minutes without movement. If the battery drops below 5 percent, the lock stays open and the rider is told to park at a station. Riders can report a broken lock with one photo of up to 8 MB.",
+  "expect": [],
+  "reading": {
+   "actor": "rider",
+   "object": "code"
+  }
+ },
+ {
+  "id": "u4-payroll",
+  "title": "Overtime approval",
+  "quality": "good",
+  "spec": "Team leads can approve overtime of up to 10 hours per week for their own team. More than 10 hours also needs approval from the HR manager. An approval can be withdrawn until payroll closes on the 25th. If payroll has closed, the lead sees the date of the next run. Every approval is recorded with the name and the time.",
+  "expect": [],
+  "optional": [
+   "security"
+  ],
+  "reading": {
+   "actor": "team lead",
+   "object": "overtime"
+  }
+ },
+ {
+  "id": "u4-museum",
+  "title": "Audio guide",
+  "quality": "good",
+  "spec": "The guide plays the story for a room when a visitor enters it. Visitors can pause, skip or replay a story. If two rooms overlap, the guide plays the room whose beacon is stronger. If the headphones are unplugged, the story pauses.",
+  "expect": [],
+  "reading": {
+   "actor": "guide",
+   "object": "story"
+  }
+ },
+ {
+  "id": "u4-closing",
+  "title": "Closing a shop",
+  "quality": "good",
+  "spec": "Shop owners can delete their shop after typing its name. Open orders must be finished first. The shop can be restored for 60 days. After that its products and photos are erased, but invoices are kept for 10 years for the tax office. If deleting fails, the shop stays online and the owner gets an email.",
+  "expect": [],
+  "optional": [
+   "security"
+  ],
+  "reading": {
+   "actor": "shop owner",
+   "object": "shop"
+  }
+ },
+ {
+  "id": "u4-returns",
+  "title": "Library returns",
+  "quality": "good",
+  "spec": "Members can return a book at any branch free of charge. A late fee of 20 cents per day is charged when a book is more than 3 days overdue, up to 5 euros. If the return machine cannot read the label, it keeps the book and prints a receipt so staff can check it in by hand.",
+  "expect": [],
+  "reading": {
+   "actor": "member",
+   "object": "book"
+  }
+ },
+ {
+  "id": "u4-api",
+  "title": "Rate lookup",
+  "quality": "good",
+  "spec": "The API returns the exchange rate for a currency pair in under 200 ms. Clients can make at most 60 requests per minute; further requests get a 429 with the number of seconds to wait. An unknown currency code returns a 404. Rates are refreshed every 10 minutes, and each reply includes the time of the last refresh.",
+  "expect": [],
+  "reading": {
+   "actor": "API",
+   "object": "exchange rate"
+  }
+ },
+ {
+  "id": "u4-parking",
+  "title": "Visitor parking",
+  "quality": "bad",
+  "spec": "Residents can reserve a parking space for visitors. Only the building manager can make reservations. Visitors get a code by email.",
+  "expect": [
+   "contradiction",
+   "lifecycle",
+   "failure"
+  ],
+  "optional": [
+   "security"
+  ],
+  "reading": {
+   "actor": "resident",
+   "object": "parking space"
+  }
+ },
+ {
+  "id": "u4-gym",
+  "title": "Gym freeze",
+  "quality": "bad",
+  "spec": "Members can freeze their membership for free. A freeze fee is charged for every month a membership is frozen. Freezing should be quick and painless.",
+  "expect": [
+   "contradiction",
+   "vague",
+   "failure"
+  ],
+  "optional": [
+   "lifecycle"
+  ],
+  "reading": {
+   "actor": "member",
+   "object": "membership"
+  }
+ },
+ {
+  "id": "u4-school",
+  "title": "School profile",
+  "quality": "bad",
+  "spec": "Parents can delete their child's profile. Everything we store about the child is erased.",
+  "expect": [
+   "account_deletion",
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission"
+  ],
+  "reading": {
+   "actor": "parent",
+   "object": "profile"
+  }
+ },
+ {
+  "id": "u4-farm",
+  "title": "Greenhouse alerts",
+  "quality": "bad",
+  "spec": "Text the grower if the greenhouse looks unusual. Don't bother them at night unless it is serious.",
+  "expect": [
+   "undefined_term",
+   "failure"
+  ],
+  "optional": [
+   "actor",
+   "vague"
+  ]
+ },
+ {
+  "id": "u4-tutor",
+  "title": "Tutoring",
+  "quality": "bad",
+  "spec": "Students can book a tutor. Tutors set their own prices. A tutor's teaching certificate expires after 3 years.",
+  "expect": [
+   "lifecycle",
+   "failure"
+  ],
+  "optional": [
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "student",
+   "object": "tutor"
+  }
+ },
+ {
+  "id": "u4-podcast",
+  "title": "Podcast upload",
+  "quality": "bad",
+  "spec": "Hosts can upload an episode. The uploaded sound should be good. Usernames are limited to 20 characters.",
+  "expect": [
+   "vague",
+   "data_constraints",
+   "failure"
+  ],
+  "reading": {
+   "actor": "host",
+   "object": "episode"
+  }
+ },
+ {
+  "id": "u4-clinic",
+  "title": "Record transfer",
+  "quality": "bad",
+  "spec": "Reception can transfer a patient record to another clinic. The patient gets a letter afterwards.",
+  "expect": [
+   "failure",
+   "security"
+  ],
+  "optional": [
+   "consent",
+   "permission"
+  ],
+  "reading": {
+   "actor": "reception",
+   "object": "patient record"
+  }
+ },
+ {
+  "id": "u4-fleet",
+  "title": "Fuel cards",
+  "quality": "bad",
+  "spec": "Drivers can order a fuel card. Fleet managers can block any card at any time. Drivers must not block cards. Drivers can block their card in the app if it is stolen.",
+  "expect": [
+   "contradiction",
+   "lifecycle",
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission",
+   "data_constraints"
+  ],
+  "reading": {
+   "actor": "driver",
+   "object": "fuel card"
+  }
+ },
+ {
+  "id": "u4-moderation",
+  "title": "Review filter",
+  "quality": "bad",
+  "spec": "The filter hides offensive reviews and tells the author. Authors can appeal when they think it was a mistake.",
+  "expect": [
+   "undefined_term"
+  ],
+  "optional": [
+   "failure",
+   "vague",
+   "pronoun"
+  ],
+  "reading": {
+   "actor": "filter",
+   "object": "review"
+  }
+ },
+ {
+  "id": "u4-wifi",
+  "title": "Guest wifi",
+  "quality": "bad",
+  "spec": "Hotel guests can get a wifi code at reception. The code should last long enough for their stay. Reception can print codes in bulk.",
+  "expect": [
+   "vague",
+   "failure"
+  ],
+  "optional": [
+   "lifecycle",
+   "data_constraints",
+   "security"
+  ],
+  "reading": {
+   "actor": "hotel guest",
+   "object": "wifi code"
+  }
+ }
+]

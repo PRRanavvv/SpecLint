@@ -1,0 +1,720 @@
+[
+ {
+  "id": "rv-1-export",
+  "title": "Invoice export",
+  "quality": "bad",
+  "spec": "Members can export up to 500 invoices. Only billing admins can start an export.",
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "failure",
+   "security",
+   "permission"
+  ],
+  "reading": {
+   "actor": "member",
+   "object": "invoice"
+  },
+  "quotes": {
+   "contradiction": [
+    "Members can export up to 500 invoices.",
+    "Only billing admins can start an export."
+   ]
+  }
+ },
+ {
+  "id": "rv-1-refund",
+  "title": "Refunds",
+  "quality": "bad",
+  "spec": "Cashiers can refund an order within 30 days. If the card is closed, the refund goes to store credit. Only store managers can issue a refund. Every refund is written to the audit log.",
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "permission"
+  ]
+ },
+ {
+  "id": "rv-1-cancel",
+  "title": "Class bookings",
+  "quality": "bad",
+  "spec": "Coaches can cancel a class up to 2 hours before it starts. Only the front desk can make a cancellation. If the cancellation fails, the class stays on the timetable and an error is shown.",
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "security",
+   "permission"
+  ]
+ },
+ {
+  "id": "rv-1-plain",
+  "title": "Shift swaps",
+  "quality": "bad",
+  "spec": "Nurses can approve shift swaps. Only ward managers can approve shift swaps. If an approval fails, the swap stays pending. Approvals are recorded in the audit log.",
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "permission"
+  ]
+ },
+ {
+  "id": "rv-1-included",
+  "title": "Report publishing",
+  "quality": "good",
+  "spec": "Editors can publish reports. Only editors and admins can publish a report. If publishing fails, the report stays a draft and an error is shown.",
+  "expect": [],
+  "optional": [
+   "security"
+  ]
+ },
+ {
+  "id": "rv-1-other-action",
+  "title": "Shared budgets",
+  "quality": "good",
+  "spec": "Members can view the budget. Only the treasurer can change the budget, by up to 500 euros a month. If a change fails, the old budget stays and an error is shown. Changes are recorded in the audit log.",
+  "expect": []
+ },
+ {
+  "id": "rv-1-own",
+  "title": "Photo albums",
+  "quality": "good",
+  "spec": "Members can delete their own photos. Only album owners can delete all photos. Deleted photos can be restored for 30 days. If a deletion fails, the photo stays and an error is shown. Deletions are recorded in the audit log.",
+  "expect": []
+ },
+ {
+  "id": "rv-1-everyone",
+  "title": "Door codes",
+  "quality": "bad",
+  "spec": "Everyone in the building can create a door code of 6 digits. Only tenants can create a door code. If the lock is offline, the code is refused with an error.",
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "permission",
+   "security"
+  ]
+ },
+ {
+  "id": "rv-2-trip",
+  "title": "Trip cancellation",
+  "quality": "bad",
+  "spec": "Riders can cancel a trip free of charge within 5 minutes. A cancellation fee is charged for every cancelled trip.",
+  "expect": [
+   "contradiction"
+  ],
+  "optional": [
+   "failure",
+   "lifecycle"
+  ],
+  "reading": {
+   "actor": "rider",
+   "object": "trip"
+  }
+ },
+ {
+  "id": "rv-2-delivery",
+  "title": "Grocery delivery",
+  "quality": "bad",
+  "spec": "Delivery is free for orders over 50 euros. Customers can place an order of up to 60 items. Every delivery costs 5 euros. If an item is out of stock, the customer is told before paying. Orders can be cancelled until they are packed.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-2-library",
+  "title": "Book reservations",
+  "quality": "bad",
+  "spec": "Readers can reserve a book for free. A reservation fee of 1 euro is charged for each reserved book. Reservations expire after 7 days. If the book is lost, the reader is told by email.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-2-after",
+  "title": "Room changes",
+  "quality": "good",
+  "spec": "Guests can change their room free of charge until 24 hours before arrival. After that, a fee of 20 euros is charged for each change. If no other room is available, the guest sees an error and keeps their room.",
+  "expect": []
+ },
+ {
+  "id": "rv-2-other-thing",
+  "title": "Museum tickets",
+  "quality": "good",
+  "spec": "Entry is free for children under 12. Audio guides cost 4 euros each. Visitors can book up to 6 tickets, and can cancel a booking until the day before. If payment fails, no ticket is issued and the visitor can try again.",
+  "expect": []
+ },
+ {
+  "id": "rv-2-people",
+  "title": "Parcel returns",
+  "quality": "good",
+  "spec": "Members can return a parcel for free. A return fee of 3 euros is charged to guests. Returns are accepted for 30 days. If the parcel is damaged, the return is refused with a reason.",
+  "expect": []
+ },
+ {
+  "id": "rv-3-account",
+  "title": "Account settings",
+  "quality": "bad",
+  "spec": "Users can delete their account. All their data is removed.",
+  "expect": [
+   "account_deletion",
+   "failure"
+  ],
+  "optional": [
+   "security"
+  ],
+  "reading": {
+   "actor": "user",
+   "object": "account"
+  }
+ },
+ {
+  "id": "rv-3-patient",
+  "title": "Patient app",
+  "quality": "bad",
+  "spec": "Patients can delete their profile at any time. Their records are erased.",
+  "expect": [
+   "account_deletion",
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission"
+  ]
+ },
+ {
+  "id": "rv-3-workspace",
+  "title": "Workspaces",
+  "quality": "bad",
+  "spec": "Owners can delete a workspace. Everything in it is deleted too.",
+  "expect": [
+   "account_deletion",
+   "failure"
+  ],
+  "optional": [
+   "security",
+   "permission"
+  ]
+ },
+ {
+  "id": "rv-3-full",
+  "title": "Closing an account",
+  "quality": "good",
+  "spec": "Customers can delete their account after typing their password again. The account can be restored for 30 days, then it is deleted for good. Invoices are kept for 7 years because the law requires it, and shared albums pass to the other members. If the deletion fails, the account stays open and an error is shown. Deletions are recorded in the audit log.",
+  "expect": []
+ },
+ {
+  "id": "rv-3-comment",
+  "title": "Comments",
+  "quality": "good",
+  "spec": "Readers can delete their own comments. A deleted comment is replaced by the words \"comment removed\". If the deletion fails, the comment stays and an error is shown.",
+  "expect": []
+ },
+ {
+  "id": "rv-4-push",
+  "title": "Notifications",
+  "quality": "bad",
+  "spec": "Send push notifications when something important happens. Make sure we don't spam them.",
+  "expect": [
+   "undefined_term"
+  ],
+  "optional": [
+   "failure",
+   "actor",
+   "lifecycle"
+  ],
+  "quotes": {
+   "undefined_term": [
+    "when something important happens"
+   ]
+  }
+ },
+ {
+  "id": "rv-4-alerts",
+  "title": "Pump alerts",
+  "quality": "bad",
+  "spec": "The system emails the engineer when a pump behaves strangely. If the email bounces, the system sends an SMS.",
+  "expect": [
+   "undefined_term"
+  ]
+ },
+ {
+  "id": "rv-4-support",
+  "title": "Support chat",
+  "quality": "bad",
+  "spec": "The bot hands a chat to an agent if the customer seems upset. If no agent is free, the customer sees the opening hours.",
+  "expect": [
+   "undefined_term"
+  ]
+ },
+ {
+  "id": "rv-4-digest",
+  "title": "Weekly digest",
+  "quality": "bad",
+  "spec": "Members receive a weekly email. We don't want to annoy members with too many emails. If the email bounces, it is retried 3 times.",
+  "expect": [
+   "undefined_term"
+  ]
+ },
+ {
+  "id": "rv-4-defined",
+  "title": "Freezer alarm",
+  "quality": "good",
+  "spec": "The system texts the shift lead when a freezer is warmer than -15 degrees for 10 minutes. At most 3 texts are sent per hour. If the text can't be delivered, the system calls the duty phone.",
+  "expect": []
+ },
+ {
+  "id": "rv-4-defined-word",
+  "title": "Incident pages",
+  "quality": "good",
+  "spec": "An incident is important when more than 100 customers are affected. The system pages the on-call engineer when an important incident is opened. If the page is not answered within 5 minutes, the next engineer is paged.",
+  "expect": []
+ },
+ {
+  "id": "rv-5-booking",
+  "title": "Table bookings",
+  "quality": "bad",
+  "spec": "Guests can book a table for up to 8 people. A gift card expires after one year. If no table is free, the guest sees an error.",
+  "expect": [
+   "lifecycle"
+  ],
+  "reading": {
+   "actor": "guest",
+   "object": "table"
+  },
+  "quotes": {
+   "lifecycle": [
+    "Guests can book a table"
+   ]
+  }
+ },
+ {
+  "id": "rv-5-rental",
+  "title": "Bike rental",
+  "quality": "bad",
+  "spec": "Riders can rent a bike. Discount codes expire at the end of the month. If the lock doesn't open, the rider sees an error.",
+  "expect": [
+   "lifecycle"
+  ]
+ },
+ {
+  "id": "rv-5-invite",
+  "title": "Project invites",
+  "quality": "bad",
+  "spec": "Owners can invite up to 20 people to a project. Trial plans are cancelled after 14 days. If the email bounces, the owner is told.",
+  "expect": [
+   "lifecycle"
+  ],
+  "optional": [
+   "security"
+  ]
+ },
+ {
+  "id": "rv-5-photo-limit",
+  "title": "Listing photos",
+  "quality": "bad",
+  "spec": "Sellers can upload photos to a listing. Passwords must be at least 12 characters. If an upload fails, the seller sees an error.",
+  "expect": [
+   "data_constraints"
+  ]
+ },
+ {
+  "id": "rv-5-failure",
+  "title": "Table booking errors",
+  "quality": "bad",
+  "spec": "Guests can book a table for up to 8 people. Bookings can be cancelled until 2 hours before. After 5 failed sign-ins the account is locked for 1 hour.",
+  "expect": [
+   "failure"
+  ]
+ },
+ {
+  "id": "rv-5-same-words",
+  "title": "Court bookings",
+  "quality": "good",
+  "spec": "Players can book a tennis court for 1 hour. Reservations can be cancelled until 3 hours before. If the court is flooded, the player gets a message and their money back.",
+  "expect": [],
+  "reading": {
+   "actor": "player",
+   "object": "tennis court"
+  }
+ },
+ {
+  "id": "rv-5-it",
+  "title": "Van hire",
+  "quality": "good",
+  "spec": "Drivers can hire a van for up to 3 days. They can cancel it for free until the day before. If it breaks down, the driver is sent another van within 2 hours.",
+  "expect": [],
+  "reading": {
+   "actor": "driver",
+   "object": "van"
+  }
+ },
+ {
+  "id": "rv-5-fields",
+  "title": "Event pages",
+  "quality": "good",
+  "spec": "Organisers can create an event. The title is required and can have up to 80 characters. The start date must be in the future. If saving fails, the draft is kept and an error is shown.",
+  "expect": [],
+  "reading": {
+   "actor": "organiser",
+   "object": "event"
+  }
+ },
+ {
+  "id": "rv-6-seat",
+  "title": "Seat choice",
+  "quality": "good",
+  "spec": "Passengers can choose a seat on the seat map. If another passenger takes the seat first, the app says 'Seat taken' and reloads the map.",
+  "expect": [],
+  "reading": {
+   "actor": "passenger",
+   "object": "seat"
+  }
+ },
+ {
+  "id": "rv-6-auction",
+  "title": "Auction bids",
+  "quality": "good",
+  "spec": "Bidders can place a bid of at least 1 euro more than the last one. If someone else bids first, the page says 'You have been outbid' and shows the new price.",
+  "expect": [],
+  "optional": [
+   "lifecycle"
+  ]
+ },
+ {
+  "id": "rv-6-doc",
+  "title": "Shared notes",
+  "quality": "good",
+  "spec": "Editors can edit a note of up to 5,000 characters. When two editors change the same line, the second one sees both versions and picks one.",
+  "expect": []
+ },
+ {
+  "id": "rv-6-slot",
+  "title": "Gym slots",
+  "quality": "good",
+  "spec": "Members can reserve a gym slot for up to 90 minutes. If another member books the slot while they are choosing, the app shows \"Slot gone\" and offers the next one. Reservations can be cancelled until 1 hour before.",
+  "expect": []
+ },
+ {
+  "id": "rv-7-webhook",
+  "title": "Webhooks",
+  "quality": "good",
+  "spec": "Shop owners can add up to 5 webhook URLs. Only the shop owner can edit or delete a webhook. Each request is signed with a secret the owner can rotate. If a delivery fails, it is retried 3 times over 1 hour.",
+  "expect": []
+ },
+ {
+  "id": "rv-7-webhook-export",
+  "title": "Order export hooks",
+  "quality": "good",
+  "spec": "Admins can export orders to a webhook. Every request is signed with a secret key. Only admins can change the webhook, and a shop can have up to 3. Failed requests are retried 5 times.",
+  "expect": []
+ },
+ {
+  "id": "rv-7-payout",
+  "title": "Payouts",
+  "quality": "good",
+  "spec": "Finance managers can approve payouts of up to 10,000 euros. Approving a payout needs a code from their phone. A second manager must confirm it. If the bank rejects a payout, the manager is told and can try again.",
+  "expect": []
+ },
+ {
+  "id": "rv-7-none",
+  "title": "Payroll export",
+  "quality": "bad",
+  "spec": "HR managers can export salaries as a CSV file. If the export fails, they see an error.",
+  "expect": [
+   "security"
+  ]
+ },
+ {
+  "id": "rv-7-other",
+  "title": "Salary export",
+  "quality": "bad",
+  "spec": "HR managers can export salaries as a CSV file. Failed sign-ins are recorded in the audit log. If the export fails, they see an error.",
+  "expect": [
+   "security"
+  ]
+ },
+ {
+  "id": "rv-8-timer",
+  "title": "Kitchen timers",
+  "quality": "good",
+  "spec": "Cooks can set up to 4 named timers of 1 to 180 minutes. Each timer rings for 30 seconds when it ends. A timer keeps counting when the app is closed, and the phone shows a notification.",
+  "expect": [],
+  "reading": {
+   "actor": "cook",
+   "object": "named timer"
+  }
+ },
+ {
+  "id": "rv-8-timer-2",
+  "title": "Study timer",
+  "quality": "good",
+  "spec": "Students can start a timer of 5 to 60 minutes. When the timer ends, the phone plays a sound. If the app is closed when the timer ends, a notification is shown instead.",
+  "expect": [],
+  "reading": {
+   "actor": "student",
+   "object": "timer"
+  }
+ },
+ {
+  "id": "rv-8-upload",
+  "title": "Field reports",
+  "quality": "good",
+  "spec": "Inspectors can send a report with up to 10 photos. While the phone has no signal, reports wait on the phone and are sent later.",
+  "expect": [],
+  "reading": {
+   "actor": "inspector",
+   "object": "report"
+  }
+ },
+ {
+  "id": "rv-8-plain-close",
+  "title": "Reading list",
+  "quality": "bad",
+  "spec": "Readers can add an article to a list of up to 200 articles. When the app is opened, the list is shown.",
+  "expect": [
+   "failure"
+  ]
+ },
+ {
+  "id": "rv-9-chatbot",
+  "title": "Help chatbot",
+  "quality": "bad",
+  "spec": "The chatbot answers customer questions using our help articles and hands over to a person when needed.",
+  "expect": [
+   "vague"
+  ],
+  "optional": [
+   "failure"
+  ],
+  "reading": {
+   "actor": "chatbot",
+   "object": "customer question"
+  }
+ },
+ {
+  "id": "rv-9-thermostat",
+  "title": "Heating",
+  "quality": "good",
+  "spec": "The heater checks the room temperature every 5 minutes and turns off at 21 degrees. If the sensor fails, the heater stops and shows an error.",
+  "expect": [],
+  "reading": {
+   "actor": "heater",
+   "object": "room temperature"
+  }
+ },
+ {
+  "id": "rv-9-robot",
+  "title": "Warehouse robot",
+  "quality": "good",
+  "spec": "The robot picks parcels from the shelf and places them on the belt. If a parcel falls, the robot stops and calls a worker.",
+  "expect": [],
+  "reading": {
+   "actor": "robot",
+   "object": "parcel"
+  }
+ },
+ {
+  "id": "rv-9-scheduler",
+  "title": "Shift reminders",
+  "quality": "good",
+  "spec": "The scheduler messages each nurse 12 hours before a shift. If the message fails, it is retried twice and the ward manager is told.",
+  "expect": [],
+  "reading": {
+   "actor": "scheduler",
+   "object": "nurse"
+  }
+ },
+ {
+  "id": "rv-9-search",
+  "title": "Site search",
+  "quality": "good",
+  "spec": "The search box suggests up to 5 products while a shopper types. If nothing matches, it shows \"No products found\".",
+  "expect": [],
+  "reading": {
+   "actor": "search box",
+   "object": "product"
+  }
+ },
+ {
+  "id": "rv-10-attendance",
+  "title": "Class register",
+  "quality": "good",
+  "spec": "Teachers can mark each student present, absent or late. If saving fails, the register shows an error and keeps the marks.",
+  "expect": [],
+  "reading": {
+   "actor": "teacher",
+   "object": "student"
+  }
+ },
+ {
+  "id": "rv-10-timers",
+  "title": "Kitchen timers",
+  "quality": "good",
+  "spec": "Cooks can set up to 4 named timers. If the phone is switched off, the timers continue when it starts again.",
+  "expect": [],
+  "reading": {
+   "actor": "cook",
+   "object": "named timer"
+  }
+ },
+ {
+  "id": "rv-10-toppings",
+  "title": "Pizza builder",
+  "quality": "good",
+  "spec": "Customers can pick up to 3 toppings. If a topping is sold out, it is greyed out.",
+  "expect": [],
+  "reading": {
+   "actor": "customer",
+   "object": "topping"
+  }
+ },
+ {
+  "id": "rv-10-public",
+  "title": "Photo albums",
+  "quality": "good",
+  "spec": "Owners can make an album public or private. If the change fails, the album stays as it was and an error is shown.",
+  "expect": [],
+  "optional": [
+   "security",
+   "permission"
+  ],
+  "reading": {
+   "actor": "owner",
+   "object": "album"
+  }
+ },
+ {
+  "id": "rv-10-field",
+  "title": "Forms",
+  "quality": "good",
+  "spec": "Applicants can leave the phone field blank. If saving fails, the form keeps the answers and shows an error.",
+  "expect": [],
+  "reading": {
+   "actor": "applicant",
+   "object": "phone field"
+  }
+ },
+ {
+  "id": "rv-10-door",
+  "title": "Smart door",
+  "quality": "good",
+  "spec": "Residents can keep the front door open for up to 10 minutes. If the lock jams, the resident gets an alert.",
+  "expect": [],
+  "reading": {
+   "actor": "resident",
+   "object": "front door"
+  }
+ },
+ {
+  "id": "rv-11-salaries",
+  "title": "Salaries",
+  "quality": "bad",
+  "spec": "Salaries are visible only to HR. Every employee can see the salary of their team members.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-11-notes",
+  "title": "Medical notes",
+  "quality": "bad",
+  "spec": "Medical notes can only be seen by doctors. Receptionists can read medical notes.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-11-papers",
+  "title": "Exam papers",
+  "quality": "bad",
+  "spec": "Exam papers are available to examiners only. Students can download exam papers.",
+  "expect": [
+   "contradiction",
+   "failure"
+  ]
+ },
+ {
+  "id": "rv-11-payslips",
+  "title": "Payslips",
+  "quality": "bad",
+  "spec": "Access to payslips is restricted to accountants. Managers can view payslips.",
+  "expect": [
+   "contradiction"
+  ]
+ },
+ {
+  "id": "rv-11-grades",
+  "title": "Grades",
+  "quality": "good",
+  "spec": "Grades are visible only to teachers. Students can see their own grades.",
+  "expect": []
+ },
+ {
+  "id": "rv-11-door-code",
+  "title": "Door code",
+  "quality": "good",
+  "spec": "The door code is visible to the guest only after check-in. Guests can see the door code.",
+  "expect": []
+ },
+ {
+  "id": "rv-11-drone",
+  "title": "Drone",
+  "quality": "good",
+  "spec": "The drone returns home when the battery is low.",
+  "expect": [],
+  "reading": {
+   "actor": "drone",
+   "object": null
+  }
+ },
+ {
+  "id": "rv-11-payments",
+  "title": "Payouts",
+  "quality": "good",
+  "spec": "Payments settle overnight.",
+  "expect": [],
+  "reading": {
+   "actor": "payment",
+   "object": null
+  }
+ },
+ {
+  "id": "rv-11-kettle",
+  "title": "Kettle",
+  "quality": "good",
+  "spec": "The kettle whistles when the water boils.",
+  "expect": [],
+  "reading": {
+   "actor": "kettle",
+   "object": null
+  }
+ },
+ {
+  "id": "rv-11-ninth",
+  "title": "Extra player",
+  "quality": "bad",
+  "spec": "Players can add a ninth.",
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "data_constraints"
+  ]
+ },
+ {
+  "id": "rv-11-money",
+  "title": "Top up",
+  "quality": "bad",
+  "spec": "Members can add money.",
+  "expect": [
+   "failure"
+  ],
+  "optional": [
+   "data_constraints",
+   "security"
+  ]
+ }
+]

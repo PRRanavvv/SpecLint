@@ -1,0 +1,74 @@
+{
+  "specs": 24,
+  "rejected": [],
+  "rules": {
+    "consent": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 1
+    },
+    "contradiction": {
+      "expected": 5,
+      "found": 4,
+      "missed": 1,
+      "missed_but_unsure": 1,
+      "false_positives": 0,
+      "unsure": 1
+    },
+    "data_constraints": {
+      "expected": 0,
+      "found": 0,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 3
+    },
+    "failure": {
+      "expected": 13,
+      "found": 13,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 1,
+      "unsure": 0
+    },
+    "lifecycle": {
+      "expected": 3,
+      "found": 3,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "permission": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "security": {
+      "expected": 3,
+      "found": 3,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 1,
+      "unsure": 0
+    },
+    "vague": {
+      "expected": 7,
+      "found": 7,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    }
+  },
+  "good_specs": 8,
+  "good_specs_that_compile": 6,
+  "readings_checked": 23,
+  "readings_correct": 20
+}

@@ -1,0 +1,196 @@
+{
+  "specs": 68,
+  "rejected": [
+    "book-appointment"
+  ],
+  "rules": {
+    "actor": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 19,
+      "unsure": 0
+    },
+    "auto_login": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "consent": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 3,
+      "unsure": 0
+    },
+    "contradiction": {
+      "expected": 11,
+      "found": 2,
+      "missed": 9,
+      "missed_but_unsure": 0,
+      "false_positives": 12,
+      "unsure": 0
+    },
+    "data_constraints": {
+      "expected": 4,
+      "found": 0,
+      "missed": 4,
+      "missed_but_unsure": 0,
+      "false_positives": 11,
+      "unsure": 0
+    },
+    "destructive": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "failure": {
+      "expected": 31,
+      "found": 26,
+      "missed": 5,
+      "missed_but_unsure": 0,
+      "false_positives": 3,
+      "unsure": 0
+    },
+    "file_types": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "lifecycle": {
+      "expected": 6,
+      "found": 4,
+      "missed": 2,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "member_removal": {
+      "expected": 3,
+      "found": 3,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "password_reuse": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "permission": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 8,
+      "unsure": 0
+    },
+    "primary_object": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 41,
+      "unsure": 0
+    },
+    "pronoun": {
+      "expected": 1,
+      "found": 0,
+      "missed": 1,
+      "missed_but_unsure": 0,
+      "false_positives": 6,
+      "unsure": 0
+    },
+    "protected_members": {
+      "expected": 3,
+      "found": 3,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "public_link": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "reset_identity": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "reset_link": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "security": {
+      "expected": 13,
+      "found": 10,
+      "missed": 3,
+      "missed_but_unsure": 0,
+      "false_positives": 5,
+      "unsure": 0
+    },
+    "shared_content": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "shared_delete": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "uploader_delete": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 2,
+      "unsure": 0
+    },
+    "vague": {
+      "expected": 17,
+      "found": 14,
+      "missed": 3,
+      "missed_but_unsure": 0,
+      "false_positives": 4,
+      "unsure": 0
+    }
+  },
+  "good_specs": 18,
+  "good_specs_that_compile": 0,
+  "readings_checked": 64,
+  "readings_correct": 13
+}

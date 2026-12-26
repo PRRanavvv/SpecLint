@@ -4,243 +4,193 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>SpecLint</title>
+    <title>SpecLint: find what a product spec leaves out</title>
+    <meta name="description" content="Paste a product spec and see common gaps and vague words, each with the sentence that caused it. Rule-based, with no sign-up." />
+    <!-- scripts/set_addresses.py writes the public address here. LinkedIn needs the full one. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="/" />
+    <meta property="og:title" content="SpecLint: find what a product spec leaves out" />
+    <meta property="og:description" content="Paste a product spec and see common gaps and vague words, each with the sentence that caused it. Rule-based, with no sign-up." />
+    <meta property="og:image" content="/static/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A spec with its first sentence marked, and the critical issue found in it: the new owner may not have agreed." />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       (() => {
-        let storedTheme = null;
+        let theme = null;
         try {
-          storedTheme = localStorage.getItem("speclint-stone-theme");
+          theme = localStorage.getItem("speclint-stone-theme");
         } catch {
-          storedTheme = null;
+          // Storage is blocked, so follow the system.
         }
-        const theme = storedTheme || "light";
+        if (theme !== "dark" && theme !== "light") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.dataset.theme = theme;
       })();
     </script>
-    <link rel="stylesheet" href="/static/styles.css?v=stone-depth-2" />
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/static/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/static/styles.css?v=launch-1" />
   </head>
   <body>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Workspace navigation">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">SL</div>
-          <div>
-            <strong>SpecLint</strong>
-            <span>Intent compiler</span>
-          </div>
-        </div>
-        <div class="review-flow" aria-label="Review flow">
-          <span data-pipeline-step="draft">1. Draft</span>
-          <span data-pipeline-step="diagnose">2. Diagnose</span>
-          <span data-pipeline-step="tighten">3. Tighten</span>
-          <span data-pipeline-step="finalize">4. Re-run</span>
-        </div>
-        <div class="score-card">
-          <span id="scoreValue">--</span>
-          <small id="scoreLabel">No report</small>
-        </div>
-        <div class="legend">
-          <span><i class="critical"></i> Critical <b id="criticalCount">0</b></span>
-          <span><i class="high"></i> High <b id="highCount">0</b></span>
-          <span><i class="medium"></i> Medium <b id="mediumCount">0</b></span>
-          <span><i class="low"></i> Low <b id="lowCount">0</b></span>
-        </div>
-        <footer class="tiny-footer">
-          <span class="creator-mark" aria-hidden="true">PR</span>
-          <span>&copy; 2026 Pranav. SpecLint &middot; <a href="https://github.com/PRRanavvv/SpecLint">GitHub</a></span>
-        </footer>
-      </aside>
+    <a class="skip" href="#results">Skip to results</a>
+    <header class="head">
+      <div class="wrap">
+        <h1>SpecLint</h1>
+        <p>Paste a product spec to find what it leaves out, before anyone builds it.</p>
+        <a href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
+        <button id="themeToggle" class="icon-button" type="button">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    </header>
 
-      <main class="workspace">
-        <header class="topbar">
-          <div>
-            <p class="eyebrow">Product requirements</p>
-            <h1>Compile vague specs before they become bugs.</h1>
+    <main class="wrap">
+      <div class="bench">
+        <form id="specForm" class="editor" aria-label="Spec editor" novalidate>
+          <div class="controls">
+            <label class="field">
+              <span>Example</span>
+              <select id="exampleSelect">
+                <option value="">Your own spec</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Strictness</span>
+              <select id="strictnessSelect">
+                <option value="lenient">Lenient</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="ruthless">Ruthless</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Domain</span>
+              <select id="domainSelect">
+                <option value="general">General</option>
+                <option value="fintech">Fintech</option>
+                <option value="health">Health</option>
+                <option value="ecommerce">E-commerce</option>
+                <option value="internal_tooling">Internal tooling</option>
+              </select>
+            </label>
+            <button id="contextButton" class="btn" type="button" aria-expanded="false" aria-controls="contextPanel">Context</button>
           </div>
-          <div class="top-actions">
-            <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="false" title="Switch to dark mode">
-              <span id="themeToggleLabel" class="theme-toggle-label">Day mode</span>
-              <span class="theme-toggle-orb" aria-hidden="true">
-                <span class="theme-toggle-icon"></span>
-              </span>
-            </button>
-            <select id="exampleSelect" aria-label="Load example">
-              <option value="">Examples</option>
-            </select>
-            <select id="strictnessSelect" aria-label="Strictness">
-              <option value="balanced">Balanced</option>
-              <option value="lenient">Lenient</option>
-              <option value="ruthless">Ruthless</option>
-            </select>
-            <select id="domainSelect" aria-label="Project domain">
-              <option value="general">General</option>
-              <option value="fintech">Fintech</option>
-              <option value="health">Health</option>
-              <option value="ecommerce">E-commerce</option>
-              <option value="internal_tooling">Internal tooling</option>
-            </select>
+          <fieldset id="contextPanel" class="context" hidden>
+            <legend>This spec involves</legend>
+            <label><input type="checkbox" name="riskOverlay" value="auth" /> Sign-in</label>
+            <label><input type="checkbox" name="riskOverlay" value="payments" /> Payments</label>
+            <label><input type="checkbox" name="riskOverlay" value="pii" /> Personal data</label>
+            <label><input type="checkbox" name="riskOverlay" value="public_sharing" /> Public sharing</label>
+            <label><input type="checkbox" name="riskOverlay" value="high_availability" /> High availability</label>
+          </fieldset>
+          <label class="hidden-label" for="titleInput">Spec title</label>
+          <input id="titleInput" class="title" maxlength="140" autocomplete="off" placeholder="Spec title" value="Transfer workspace ownership" />
+          <div class="spec">
+            <div id="specMarks" class="spec-text marks" aria-hidden="true"></div>
+            <label class="hidden-label" for="specInput">Spec text</label>
+            <textarea id="specInput" class="spec-text" aria-describedby="editorStatus" placeholder="Paste a spec, or write who does what. For example: Patients can cancel an appointment until 24 hours before it starts.">Workspace admins can transfer ownership to another member. The current owner should confirm the transfer and the new owner gets notified. The transfer should be simple and safe.</textarea>
           </div>
-        </header>
+          <div id="editorStatus" class="status" role="status" hidden></div>
+          <div class="foot">
+            <p>This is a public demo. Don't paste confidential specs.</p>
+            <button id="clearButton" class="btn" type="button">Clear</button>
+            <button id="analyzeButton" class="btn btn-main btn-run" type="submit" title="Ctrl or Cmd + Enter">Analyze</button>
+          </div>
+        </form>
 
-        <section class="hero-band">
-          <div>
-            <p class="eyebrow">Compiler result</p>
-            <h2 id="verdictText">Waiting for input</h2>
+        <section id="results" class="results" aria-label="Results" tabindex="-1">
+          <div id="noResults" class="no-results">
+            <h2>No results yet</h2>
+            <p>Paste a spec or pick an example, then press Analyze.</p>
           </div>
-          <p id="summaryText">Paste a product spec and run SpecLint.</p>
-          <progress
-            id="scoreProgress"
-            class="score-progress"
-            aria-label="SpecLint score"
-            value="0"
-            max="100"
-          ></progress>
-        </section>
-
-        <section class="rubric-strip" aria-label="Score rubric">
-          <div>
-            <strong>Score rubric</strong>
-            <p id="rubricText">Score is out of 100. Penalties appear here after analysis.</p>
-          </div>
-          <div>
-            <strong>Mode</strong>
-            <p id="strictnessHelp">Balanced - close to planning, default rubric, catches real holes.</p>
-          </div>
-        </section>
-
-        <div class="main-grid">
-          <section id="editor" class="panel editor-panel" aria-label="Spec editor">
-            <div class="panel-header">
+          <div id="report" hidden>
+            <div class="verdict">
+              <p class="score"><span id="scoreValue"></span><span class="hidden-label"> out of 100</span></p>
+              <p id="settledText" class="settled" hidden></p>
               <div>
-                <p class="eyebrow">Input</p>
-                <h2>Spec</h2>
-              </div>
-              <div class="button-row">
-                <button id="analyzeButton" class="primary" type="button">Analyze</button>
-                <button id="clearButton" class="ghost-button" type="button">Clear</button>
+                <h2><span id="verdictText"></span> <span id="sampleNote" class="stale" hidden>Sample<span class="wide"> report</span></span></h2>
+                <p id="summaryText"></p>
+                <p id="settledHint" hidden></p>
               </div>
             </div>
-            <form id="specForm" class="editor-form">
-              <label>
-                <span>Title</span>
-                <input id="titleInput" maxlength="140" value="Transfer workspace ownership" />
+            <div id="ledger" class="ledger"></div>
+            <details class="how">
+              <summary>How scoring works</summary>
+              <p id="rubricText"></p>
+              <p id="strictnessHelp"></p>
+              <dl id="categoryGuide"></dl>
+            </details>
+            <p id="readAs" class="read-as"></p>
+            <div class="issues-head">
+              <h2 id="issuesHeading" tabindex="-1"><span id="issueCount"></span> <span id="staleNote" class="stale" hidden>before edits</span></h2>
+              <label id="filterLabel"><span>Show</span>
+                <select id="issueFilter"></select>
               </label>
-              <fieldset class="overlay-fieldset">
-                <legend>Risk overlays</legend>
-                <div class="overlay-options">
-                  <label class="overlay-toggle"><input type="checkbox" name="riskOverlay" value="auth" /> Auth</label>
-                  <label class="overlay-toggle"><input type="checkbox" name="riskOverlay" value="payments" /> Payments</label>
-                  <label class="overlay-toggle"><input type="checkbox" name="riskOverlay" value="pii" /> PII</label>
-                  <label class="overlay-toggle"><input type="checkbox" name="riskOverlay" value="public_sharing" /> Public sharing</label>
-                  <label class="overlay-toggle"><input type="checkbox" name="riskOverlay" value="high_availability" /> High availability</label>
-                </div>
-              </fieldset>
-              <label>
-                <span>Requirement</span>
-                <textarea id="specInput" minlength="20" maxlength="12000" rows="14" placeholder="Example: Workspace admins can transfer ownership to another member. The current owner must confirm the transfer and the new owner gets notified.">Workspace admins can transfer ownership to another member. The current owner should confirm the transfer and the new owner gets notified. The transfer should be simple and safe.</textarea>
-              </label>
-            </form>
-          </section>
-
-          <section class="panel intent-panel" aria-label="Extracted intent">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Parsed intent</p>
-                <h2>Entities, actions, rules</h2>
-              </div>
             </div>
-            <p id="intentNarrative" class="intent-narrative empty-state">No intent extracted yet.</p>
-            <div id="intentGrid" class="intent-grid empty-state">No intent extracted yet.</div>
-          </section>
+            <ul id="issuesList" class="issues"></ul>
+            <details id="worthChecking" class="worth" hidden>
+              <summary id="worthSummary"></summary>
+              <p>SpecLint isn't sure about these, so they don't affect the score.</p>
+              <ul id="worthList" class="issues"></ul>
+            </details>
+          </div>
+        </section>
+      </div>
+
+      <section id="details" class="details" aria-label="Tests, rewrite, traceability and history" hidden>
+        <div class="tab-row">
+          <div id="tabs" class="tabs" role="tablist" aria-label="More about this spec">
+            <button class="tab" type="button" role="tab" id="tab-tests" aria-controls="panel-tests" aria-selected="true"><span class="wide">Acceptance tests</span><span class="narrow">Tests</span></button>
+            <button class="tab" type="button" role="tab" id="tab-rewrite" aria-controls="panel-rewrite" aria-selected="false" tabindex="-1">Rewrite</button>
+            <button class="tab" type="button" role="tab" id="tab-trace" aria-controls="panel-trace" aria-selected="false" tabindex="-1">Traceability</button>
+            <button class="tab" type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false" tabindex="-1">History</button>
+          </div>
+          <div class="tab-actions">
+            <button id="shareButton" class="btn" type="button" title="Copy a read-only link to this report">Share</button>
+            <button id="downloadButton" class="btn" type="button" title="Save this report as Markdown">Download</button>
+          </div>
         </div>
-
-        <section id="issues" class="panel report-panel" aria-label="Lint issues">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">Diagnostics</p>
-              <h2>Lint issues</h2>
-            </div>
-            <div class="issue-header-actions">
-              <div class="issue-filters" aria-label="Issue filter">
-                <button class="issue-filter active" type="button" data-issue-filter="action">Action required</button>
-                <button class="issue-filter" type="button" data-issue-filter="review">Needs review</button>
-                <button class="issue-filter" type="button" data-issue-filter="all">All</button>
-                <button class="issue-filter" type="button" data-issue-filter="accepted">Accepted risks</button>
+        <div id="panel-tests" class="panel" role="tabpanel" aria-labelledby="tab-tests" tabindex="0">
+          <div class="panel-head">
+            <p id="testsNote"></p>
+            <button id="copyTestsButton" class="btn" type="button">Copy all</button>
+          </div>
+          <ul id="testsList"></ul>
+        </div>
+        <div id="panel-rewrite" class="panel" role="tabpanel" aria-labelledby="tab-rewrite" tabindex="0" hidden>
+          <div class="panel-head">
+            <p id="rewriteNote"></p>
+            <div id="rewriteTools" class="tools">
+              <div class="switch" role="group" aria-label="View">
+                <button id="formattedButton" class="btn" type="button" aria-pressed="true">Full text</button>
+                <button id="diffButton" class="btn" type="button" aria-pressed="false">Changes</button>
               </div>
-              <span id="issueCount" class="count-pill">0 issues</span>
+              <button id="copyRewriteButton" class="btn" type="button">Copy</button>
+              <button id="useRewriteButton" class="btn btn-main" type="button">Use this version</button>
             </div>
           </div>
-          <div id="issuesList" class="issue-list empty-state">No issues yet.</div>
-        </section>
-
-        <section class="panel" aria-label="Lint category guide">
-          <div class="panel-header">
-            <div>
-              <p class="eyebrow">Trust guide</p>
-              <h2>What each check means</h2>
-            </div>
-          </div>
-          <div id="categoryGuide" class="category-guide empty-state">Run analysis to see the lint categories.</div>
-        </section>
-
-        <div class="lower-grid">
-          <section id="tests" class="panel" aria-label="Acceptance tests">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Verification</p>
-                <h2>Acceptance tests</h2>
-              </div>
-            </div>
-            <div id="testsList" class="test-list empty-state">No tests generated yet.</div>
-          </section>
-
-          <section class="panel" aria-label="Rewritten spec">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Build-ready draft</p>
-                <h2>Rewritten spec</h2>
-              </div>
-              <div class="button-row">
-                <button id="formattedButton" class="ghost-button active" type="button">Formatted</button>
-                <button id="diffButton" class="ghost-button" type="button">Diff</button>
-                <button id="useRewriteButton" class="ghost-button" type="button">Use + re-run</button>
-                <button id="copyRewriteButton" class="ghost-button" type="button">Copy</button>
-              </div>
-            </div>
-            <div id="rewriteBox" class="rewrite-box empty-state">Run analysis to generate a tighter version.</div>
-          </section>
+          <div id="rewriteBox"></div>
         </div>
-
-        <div class="lower-grid">
-          <section class="panel trace-panel" aria-label="Traceability map">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Traceability</p>
-                <h2>Requirements to tests</h2>
-              </div>
-            </div>
-            <div id="traceList" class="trace-list empty-state">No traceability map yet.</div>
-          </section>
-
-          <section class="panel" aria-label="Run history">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">Iteration</p>
-                <h2>Run history</h2>
-              </div>
-              <div class="button-row">
-                <button id="shareButton" class="ghost-button" type="button">Share link</button>
-                <button id="downloadButton" class="ghost-button" type="button">Download MD</button>
-              </div>
-            </div>
-            <div id="historyList" class="history-list empty-state">No previous runs yet.</div>
-          </section>
+        <div id="panel-trace" class="panel" role="tabpanel" aria-labelledby="tab-trace" tabindex="0" hidden>
+          <h2>How SpecLint read this spec</h2>
+          <dl id="intentGrid" class="reading"></dl>
+          <h2>From each sentence to its tests</h2>
+          <div id="traceList"></div>
         </div>
-      </main>
-    </div>
+        <div id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+          <ul id="historyList"></ul>
+        </div>
+      </section>
+    </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="announcer" class="hidden-label" role="status" aria-live="polite"></div>
     <script src="/static/config.js"></script>
-    <script src="/static/app.js?v=stone-depth-2" type="module"></script>
+    <script src="/static/sample.js"></script>
+    <script src="/static/app.js?v=launch-1" type="module"></script>
   </body>
 </html>

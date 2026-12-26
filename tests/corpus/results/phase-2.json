@@ -1,0 +1,194 @@
+{
+  "specs": 136,
+  "rejected": [],
+  "rules": {
+    "actor": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 1
+    },
+    "auto_login": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "consent": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 1
+    },
+    "contradiction": {
+      "expected": 25,
+      "found": 24,
+      "missed": 1,
+      "missed_but_unsure": 1,
+      "false_positives": 0,
+      "unsure": 2
+    },
+    "data_constraints": {
+      "expected": 7,
+      "found": 7,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 11
+    },
+    "destructive": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "failure": {
+      "expected": 64,
+      "found": 64,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "file_types": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "lifecycle": {
+      "expected": 10,
+      "found": 10,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 1
+    },
+    "member_removal": {
+      "expected": 3,
+      "found": 3,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "password_reuse": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "permission": {
+      "expected": 4,
+      "found": 4,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "primary_object": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "pronoun": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "protected_members": {
+      "expected": 3,
+      "found": 3,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "public_link": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "reset_identity": {
+      "expected": 2,
+      "found": 2,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "reset_link": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "security": {
+      "expected": 21,
+      "found": 21,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "shared_content": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "shared_delete": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "uploader_delete": {
+      "expected": 1,
+      "found": 1,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 0
+    },
+    "vague": {
+      "expected": 34,
+      "found": 34,
+      "missed": 0,
+      "missed_but_unsure": 0,
+      "false_positives": 0,
+      "unsure": 1
+    }
+  },
+  "good_specs": 42,
+  "good_specs_that_compile": 42,
+  "readings_checked": 129,
+  "readings_correct": 126
+}

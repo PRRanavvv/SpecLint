@@ -1,24 +1,25 @@
-CREATE TABLE IF NOT EXISTS spec_versions (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    spec_text TEXT NOT NULL,
-    spec_hash TEXT NOT NULL,
-    strictness TEXT NOT NULL,
-    domain TEXT NOT NULL DEFAULT 'general',
-    risk_overlays_json TEXT NOT NULL DEFAULT '[]',
-    score INTEGER NOT NULL,
-    verdict TEXT NOT NULL,
-    issues_json TEXT NOT NULL,
-    acceptance_tests_json TEXT NOT NULL,
-    rewritten_spec TEXT NOT NULL,
-    created_at TEXT NOT NULL
+-- What SpecLint stores. backend/app/storage.py runs this file on a new or older database.
+--
+-- Every record belongs to a workspace: one browser, known only by the SHA-256 hash of its key.
+-- Records from before workspaces have no hash. They stay in the file, and no query returns them.
+-- Rows that belong to a workspace are deleted 30 days after their last change.
+
+-- Which specs a workspace has analyzed, so its records can follow a spec from one version to the next.
+-- Neither the spec nor its title is stored: spec_version_id and title_hash are hashes.
+CREATE TABLE IF NOT EXISTS workspace_specs (
+    workspace_hash TEXT NOT NULL,
+    spec_version_id TEXT NOT NULL,
+    title_hash TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_hash, spec_version_id)
 );
 
-CREATE INDEX IF NOT EXISTS spec_versions_created_at_idx
-    ON spec_versions (created_at DESC);
+CREATE INDEX IF NOT EXISTS workspace_specs_updated_idx
+    ON workspace_specs (updated_at);
 
 CREATE TABLE IF NOT EXISTS suppressions (
     id TEXT PRIMARY KEY,
+    workspace_hash TEXT,
     spec_version_id TEXT NOT NULL,
     issue_id TEXT NOT NULL,
     issue_type TEXT NOT NULL,
@@ -34,23 +35,25 @@ CREATE TABLE IF NOT EXISTS suppressions (
     status TEXT NOT NULL DEFAULT 'active',
     created_by TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    updated_at TEXT,
     reopened_by TEXT,
     reopened_at TEXT,
     reopened_reason TEXT
 );
 
-CREATE INDEX IF NOT EXISTS suppressions_spec_version_idx
-    ON suppressions (spec_version_id, status, expires_at);
+CREATE INDEX IF NOT EXISTS suppressions_workspace_idx
+    ON suppressions (workspace_hash, spec_version_id, issue_id);
 
-CREATE INDEX IF NOT EXISTS suppressions_issue_idx
-    ON suppressions (issue_id);
+CREATE INDEX IF NOT EXISTS suppressions_updated_idx
+    ON suppressions (updated_at);
 
-CREATE UNIQUE INDEX IF NOT EXISTS suppressions_one_active_idx
-    ON suppressions (spec_version_id, issue_id)
+CREATE UNIQUE INDEX IF NOT EXISTS suppressions_one_active_per_workspace_idx
+    ON suppressions (workspace_hash, spec_version_id, issue_id)
     WHERE status = 'active';
 
 CREATE TABLE IF NOT EXISTS decisions (
     id TEXT PRIMARY KEY,
+    workspace_hash TEXT,
     spec_version_id TEXT NOT NULL,
     issue_id TEXT NOT NULL,
     issue_type TEXT NOT NULL,
@@ -65,16 +68,14 @@ CREATE TABLE IF NOT EXISTS decisions (
     status TEXT NOT NULL DEFAULT 'decided',
     created_by TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    updated_at TEXT,
     reopened_by TEXT,
     reopened_at TEXT,
     reopened_reason TEXT
 );
 
-CREATE INDEX IF NOT EXISTS decisions_spec_version_idx
-    ON decisions (spec_version_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS decisions_updated_idx
+    ON decisions (updated_at);
 
-CREATE INDEX IF NOT EXISTS decisions_issue_idx
-    ON decisions (issue_id);
-
-CREATE UNIQUE INDEX IF NOT EXISTS decisions_one_per_issue_idx
-    ON decisions (spec_version_id, issue_id);
+CREATE UNIQUE INDEX IF NOT EXISTS decisions_one_per_workspace_issue_idx
+    ON decisions (workspace_hash, spec_version_id, issue_id);

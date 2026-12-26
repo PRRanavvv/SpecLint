@@ -1,3 +1,0 @@
-/api/* /frontend/api-not-deployed.json 404
-/static/* /frontend/static/:splat 200
-/* /frontend/static/index.html 200

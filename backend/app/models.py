@@ -61,10 +61,15 @@ class IssueType(str, Enum):
     contradiction = "contradiction"
 
 
+MAX_SPEC_LENGTH = 12000
+# A rewrite must fit back into the request it came from, with the line that counts unlisted questions.
+MAX_REWRITE_LENGTH = MAX_SPEC_LENGTH + 100
+
+
 class SpecAnalysisRequest(BaseModel):
     title: str = Field(default="Untitled spec", max_length=140)
-    spec_text: str = Field(min_length=20, max_length=12000)
-    source_spec_text: str | None = Field(default=None, max_length=12000)
+    spec_text: str = Field(min_length=20, max_length=MAX_REWRITE_LENGTH)
+    source_spec_text: str | None = Field(default=None, max_length=MAX_REWRITE_LENGTH)
     strictness: Strictness = Strictness.balanced
     domain: ProjectDomain = ProjectDomain.general
     risk_overlays: list[RiskOverlay] = Field(default_factory=list, max_length=5)
@@ -72,14 +77,16 @@ class SpecAnalysisRequest(BaseModel):
 
 class SpecIssue(BaseModel):
     id: str
+    rule: str = ""  # which check found it; the title is written for people and can change
     type: IssueType
     severity: Severity
     base_severity: Severity | None = None
     title: str
     evidence: str
+    evidence_quotes: list[str] = Field(default_factory=list)
     why_it_matters: str
-    suggestion: str
-    test_prompt: str
+    to_decide: str
+    to_answer: list[str] = Field(default_factory=list)  # lines for the spec, one for each open question
     context_note: str | None = None
     context_multiplier: float | None = None
 
@@ -117,6 +124,16 @@ class ExtractedIntent(BaseModel):
     explicit_rules: list[str] = Field(default_factory=list)
 
 
+class Reading(BaseModel):
+    """How the main requirement was understood, so a wrong reading is easy to spot."""
+
+    actor: str | None = None
+    action: str | None = None
+    object: str | None = None
+    certain: bool = False
+    note: str | None = None
+
+
 class EdgeCase(BaseModel):
     title: str
     scenario: str
@@ -135,7 +152,7 @@ class AcceptanceTest(BaseModel):
 class TraceItem(BaseModel):
     requirement: str
     tests: list[str] = Field(default_factory=list)
-    open_questions: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)  # issue ids
 
 
 class SpecAnalysisResponse(BaseModel):
@@ -152,7 +169,9 @@ class SpecAnalysisResponse(BaseModel):
     domain_note: str
     summary: str
     intent: ExtractedIntent
+    reading: Reading
     issues: list[SpecIssue] = Field(default_factory=list)
+    worth_checking: list[SpecIssue] = Field(default_factory=list)
     edge_cases: list[EdgeCase] = Field(default_factory=list)
     acceptance_tests: list[AcceptanceTest] = Field(default_factory=list)
     traceability: list[TraceItem] = Field(default_factory=list)

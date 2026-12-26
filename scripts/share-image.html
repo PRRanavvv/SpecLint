@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- The picture links show on LinkedIn and elsewhere. Open it in a 1200 by 630 window and save a screenshot as
+     frontend/static/share.png. The sentence and the issue come from the same sample report the page opens with. -->
+<html lang="en" data-theme="light">
+  <meta charset="utf-8" />
+  <title>SpecLint share image</title>
+  <style>
+    @font-face { font-family: Plex; font-weight: 400; src: url("../frontend/static/fonts/IBMPlexSans-Regular-Latin1.woff2"); }
+    @font-face { font-family: Plex; font-weight: 600; src: url("../frontend/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2"); }
+    * { box-sizing: border-box; margin: 0; }
+    body { width: 1200px; height: 630px; overflow: hidden; background: #f5f5f3; color: #25231f; font: 400 34px/46px Plex; }
+    header { padding: 60px 72px 0; }
+    h1 { font-size: 92px; line-height: 96px; font-weight: 600; letter-spacing: -0.02em; }
+    header p { margin-top: 12px; font-size: 36px; color: #5f5b53; }
+    main { position: absolute; inset: 284px 0 0; padding: 48px 72px; background: #fff; border-top: 1px solid #d9d7d1; }
+    mark { padding: 2px 0; background: #f7e3e0; color: inherit; border-bottom: 3px solid #a3302a; }
+    .issue { display: flex; gap: 28px; margin-top: 40px; font-size: 38px; font-weight: 600; }
+    .issue span:first-child { color: #a3302a; }
+  </style>
+  <header>
+    <h1>SpecLint</h1>
+    <p>Finds what a product spec leaves out, before anyone builds it</p>
+  </header>
+  <main>
+    <p id="spec"></p>
+    <p class="issue"><span id="severity"></span><span id="title"></span></p>
+  </main>
+  <script src="../frontend/static/sample.js"></script>
+  <script>
+    const { report, examples } = window.SPECLINT_SAMPLE;
+    const issue = report.issues[0];
+    const quote = issue.evidence_quotes[0];
+    const mark = Object.assign(document.createElement("mark"), { textContent: quote });
+    spec.append(mark, examples[0].spec_text.replace(quote, ""));
+    severity.textContent = issue.severity[0].toUpperCase() + issue.severity.slice(1);
+    title.textContent = issue.title;
+  </script>
+</html>
