@@ -335,7 +335,7 @@ footer .foot { padding-bottom: 40px; }
   #traceList li + li { margin-top: 0; }
   #traceList .severity { padding-top: 9px; }
   .how { margin-top: 0; }
-  .how summary, .worth summary { padding: 11px 0; }
+  .how summary, .worth summary { min-height: 44px; padding: 11px 0; }
   .worth { padding-top: 8px; }
 }
 
