@@ -861,6 +861,8 @@ def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]
             break
         if words and base_of_participle(word) and word not in {"set", "read", "cut", "put", "run", "split"} and (after in PREPOSITIONS or not after and word.endswith("ed")):
             break
+        if words and word in {"they", "he", "she", "we", "you", "i", "it"}:  # "which rooms they want alarms for"
+            break
         if words and word in {"available", "due", "visible", "longer", "later", "sooner"}:
             break
         if words and word in DESCRIBES_IT and (not after or after in PREPOSITIONS | SUBORDINATORS | CONJUNCTIONS | ADVERBS | {"of"}) and words[-1].lower() != "general":

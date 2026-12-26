@@ -143,7 +143,7 @@ def _names_same_action(first: Clause, second: Clause) -> bool:
 
 
 # "Members can delete files in their own folder" is an exception, "export invoices as CSV" is not.
-NARROWS = re.compile(r"\b(?:own|their|they|them|assigned|that|which|who|on|in|for|from|with|shared|only)\b", re.I)
+NARROWS = re.compile(r"\b(?:own|their|they|them|assigned|that|which|who|on|in|from|shared|only)\b", re.I)
 A_DEADLINE = re.compile(r"(?:until|till|before|up to|within|after)\b", re.I)
 
 

@@ -33,7 +33,7 @@ _SAME = (
 # Parts of almost anything people fill in. "The title is required" is about the event being created.
 FIELDS = set(
     """title name description body text file size image photo picture date time day amount quantity number price cost note comment message reason address email phone field value entry type format
-    length category tag label subject caption code colour color status limit form input detail answer content data item row column line attachment duration start end range""".split()
+    length category tag label subject caption code colour color status limit form input detail answer content data item row column line attachment duration start end range state""".split()
 )
 CREDENTIALS = {"password", "passcode", "pin", "username", "sign-in", "login", "log-in", "session"}
 SIGNING_IN = re.compile(r"\b(?:passwords?|passcodes?|pins?|usernames?|sign(?:ed|s|ing)?[- ]?ins?|log(?:ged|s|ging)?[- ]?ins?|sessions?)\b", re.I)
@@ -74,7 +74,9 @@ def names_for(clause: Clause, *more: str) -> set[str]:
 
 def about(spec, statement: Statement, names: set[str], pattern: str, parts: frozenset[str] | set[str] = frozenset()) -> bool | None:
     """True or False when the text settles it, None when the sentence may or may not be about this."""
-    if stems(statement.text) & names:
+    # "A tutor's certificate expires" is about the certificate, "the booking's status" is about the booking.
+    text = re.sub(rf"\b[\w-]+(?:'s|s') (?!(?:\w+ )?(?:{'|'.join(sorted(FIELDS))})\b)", " ", statement.text.replace("’", "'"))
+    if stems(text) & names:
         return True
     clauses = spec.in_statement(statement)
     saying = [clause for clause in clauses if re.search(pattern, f"{clause.text} {clause.condition}", re.I)] or clauses

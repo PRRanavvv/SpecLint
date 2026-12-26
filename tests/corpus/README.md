@@ -33,7 +33,9 @@ not independent accuracy. Use a holdout set in the same format for that.
 | `destructive` | A deletion is "confirmed" without saying whether it waits. |
 | `lifecycle` | An invite, order, payment, booking or subscription is created with no end states. |
 | `data_constraints` | New input is stored with no limits or validation. |
-| `failure` | An action that changes data or calls out has no failure behaviour anywhere. |
+| `failure` | An action that changes data or calls out has no failure behaviour, or only for signing in. |
+| `account_deletion` | An account, profile or workspace can be deleted and two or more of these are missing: a confirmation, a way back, what is kept. |
+| `undefined_term` | A condition or limit depends on a word nobody defined, such as "important" or "spam". |
 | `security` | A sensitive change has no audit, rate limit or abuse control. |
 | `contradiction` | Two rules cannot both hold. |
 | `pronoun` | "It" or "they" has more than one plausible target. |
@@ -50,15 +52,17 @@ not independent accuracy. Use a holdout set in the same format for that.
 | `bad.json` | 17 | Specs with real gaps. |
 | `format.json` | 12 | The same spec in different layouts. |
 | `coverage.json` | 5 | Rules the other files did not reach. |
-| `batch-1.json`, `batch-2.json`, `batch-3.json` | 24, 24, 20 | Written after the rules, then used to improve them. |
+| `reviewer.json` | 57 | Ten problems an outside reviewer found, with variations in other domains. |
+| `batch-1.json` to `batch-4.json` | 24, 24, 20, 20 | Written after the rules, then used to improve them. |
 
 Each batch was labelled and committed before its first run, and `results/unseen-N-first-run.json` is
-that first run. All three have since been used to improve the rules, so they are regression tests now
+that first run. All four have since been used to improve the rules, so they are regression tests now
 and say nothing about unseen specs. `results/unseen-N-baseline.json` and `results/baseline.json` are
 the analyzer from before this work (commit 57f3ea7) on the same specs.
 
 `results/phase-1.json` covers the first 68 specs after the rule fixes. `results/phase-2.json` covers all
-136 after the batches were folded in.
+136 after the batches were folded in. `results/phase-4.json` covers all 213 with the reviewer's
+cases and the fourth batch.
 
 `tests/test_rewrite.py` also runs every spec here through the rewrite: same score and issues, every
 original word kept, nothing added but open questions, and no change when a rewrite is rewritten.

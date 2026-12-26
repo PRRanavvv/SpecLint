@@ -230,9 +230,21 @@ def _undefined_term(spec: Spec) -> Iterator[Finding]:
         if found and not MEASURED.search(found.group(0)) and not _defines(spec, found.group("word")):
             word = found.group("phrase")
             yield _undefined(statement, word, f"Nothing says what makes something {found.group('word').lower()}, so two people would build two different things.")
+        elif judged := _judged_by_product(spec, statement):
+            if not _defines(spec, judged):
+                yield _undefined(statement, judged, f"The product has to decide what is {judged}, and nothing says how.")
         elif (avoid := TO_AVOID.search(text)) and not re.search(A_RATE, text, re.I) and not spec.answers({"message", "email", "notification", "send", "alert", "text", "push"}, A_RATE, FIELDS):
             word = avoid.group("word")
             yield _undefined(statement, word, "Nothing says how much is too much, so nobody can check it.")
+
+
+def _judged_by_product(spec: Spec, statement: Statement) -> str | None:
+    """"The filter hides offensive reviews": no person is there to judge them."""
+    for clause in spec.in_statement(statement):
+        if clause.object and clause.is_action and clause.actors and not any(actor.person for actor in clause.actors):
+            if word := next((word for word in sorted(clause.object.modifiers) if re.fullmatch(JUDGED, word)), None):
+                return word
+    return None
 
 
 def _undefined(statement: Statement, word: str, why: str) -> Finding:
@@ -535,14 +547,14 @@ GOES_WRONG = re.compile(
     re.I,
 )
 SAYS_SO = re.compile(r"\b(?:sees?|shows?|displays?|gets?|receives?|told|shown|says?)\b.*(?:\b(?:message|warning|notice|reason|alert)\b|[\"“])", re.I)
-HOLDS = re.compile(r"\b(?:stays?|remains?|keeps?|kept|continues?|stops?|disabled|waits?|refused|skipped|instead|offers?|try again|another|(?:sent|saved|done) later)\b", re.I)
+HOLDS = re.compile(r"\b(?:stays?|remains?|keeps?|kept|continues?|stops?|pauses?|disabled|waits?|refused|skipped|instead|offers?|try again|another|(?:sent|saved|done) later)\b", re.I)
 # These words say something broke, so any outcome counts as an answer.
-BROKE = re.compile(r"\b(?:wrong|missing|lost|broken|breaks?(?: down)?|jams?|jammed|falls?|crash\w*|dies|blocked|damaged|flooded|sold out|out of (?:stock|paper|order|range)|runs? out|no (?:signal|connection|internet|network|power))\b", re.I)
+BROKE = re.compile(r"\b(?:wrong|missing|lost|broken|breaks?(?: down)?|jams?|jammed|falls?|crash\w*|dies|blocked|damaged|flooded|unplugged|disconnected|sold out|out of (?:stock|paper|order|range)|runs? out|no (?:signal|connection|internet|network|power))\b", re.I)
 # "If another passenger takes the seat first", "when two editors change the same line"
-COLLIDES = re.compile(r"\b(?:another|some(?:one|body) else|two|both|other)\b.*\b(?:first|same|already|before|while|at once|at the same time)\b|\b(?:another|some(?:one|body) else)\b.*\b(?:takes?|books?|buys?|changes?|edits?|reserves?|claims?)\b", re.I)
+COLLIDES = re.compile(r"\b(?:overlaps?|clash(?:es)?|collides?)\b|\b(?:another|some(?:one|body) else|two|both|other)\b.*\b(?:first|same|already|before|while|at once|at the same time)\b|\b(?:another|some(?:one|body) else)\b.*\b(?:takes?|books?|buys?|changes?|edits?|reserves?|claims?)\b", re.I)
 # The product is not running normally: "when the app is closed", "while the phone is locked"
 UNAVAILABLE = re.compile(r"\b(?:closed|expired|unknown|taken|gone|full|empty)\b|\bno (?:\w+ ){1,3}(?:is|are) (?:free|available|left|found|open|online)\b", re.I)
-NOT_RUNNING = re.compile(r"\b(?:app|phone|device|tablet|laptop|computer|browser|page|tab|screen|machine|server|system|sensor|power|battery)\b.*\b(?:closed|locked|off|restart(?:s|ed)?|killed|asleep|in the background|dies|dead|empty|unplugged|without)\b", re.I)
+NOT_RUNNING = re.compile(r"\b(?:app|phone|device|tablet|laptop|computer|browser|page|tab|screen|machine|server|system|sensor|power|battery)\b.*\b(?:closed|locked|off|restart(?:s|ed)?|killed|asleep|in the background|dies|dead|empty|without)\b", re.I)
 WHEN_IT_HAPPENS = re.compile(r"^(?:even )?(?:if|when|whenever|while)\s+(?P<event>.+)$", re.I)
 
 

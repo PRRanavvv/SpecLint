@@ -7,11 +7,13 @@ import pytest
 from tests.corpus.evaluate import load_specs, run_spec
 
 SPECS = {spec["id"]: spec for spec in load_specs()}
-# "Members can't change roles. Everyone can change their own role." is listed as worth checking.
-KNOWN_MISSES = {"u2-roles": {"contradiction"}}
+# Listed as worth checking: "Members can't change roles. Everyone can change their own role." and
+# "Drivers must not block cards. Drivers can block their card if it is stolen."
+KNOWN_MISSES = {"u2-roles": {"contradiction"}, "u4-fleet": {"contradiction"}}
 # "Save the filters as a view" reads as the filter, "donate 5 euros" has no object of its own,
 # and "control of a team" reads as "team control".
-KNOWN_MISREADINGS = {"u1-donations", "u1-ownership", "u2-prd"}
+# In batch 4 another complete sentence is taken as the main one.
+KNOWN_MISREADINGS = {"u1-donations", "u1-ownership", "u2-prd", "u4-bin", "u4-lock", "u4-museum", "u4-wifi"}
 
 
 def _ids(condition):

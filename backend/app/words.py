@@ -142,9 +142,9 @@ VAGUE_PREDICATE = re.compile(
     re.I,
 )
 VAGUE_MANNER = re.compile(
-    r"(?<!/)\b(?P<word>quickly|easily|seamlessly|smoothly|efficiently|reliably|securely|intuitively|promptly|soon|eventually|maybe|probably|possibly|perhaps|hopefully|"
+    r"(?<!/)\b(?P<word>quickly|easily|seamlessly|smoothly|efficiently|reliably|securely|intuitively|promptly|(?<!as )soon|eventually|maybe|probably|possibly|perhaps|hopefully|"
     r"periodically|occasionally|asap|as soon as possible|in a timely (?:manner|fashion)|(?:as|when|whenever|where|if) (?:needed|necessary|appropriate|possible)|"
-    r"some time|a while|etc|and so on|(?:fast|quick)(?=\s*(?:$|[.;!?])))\b(?!/)",
+    r"some time|a while|etc|and so on|(?:long|big|large|small|often|early|loud|bright|strong|clear) enough|(?:fast|quick)(?=\s*(?:$|[.;!?])))\b(?!/)",
     re.I,
 )
 VAGUE_BEFORE_NOUN = re.compile(r"\b(?P<word>reasonable|appropriate|user-friendly|intuitive|seamless|relevant|sensible|suitable|timely|modern)\s+[a-z]", re.I)

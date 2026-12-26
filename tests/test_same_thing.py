@@ -129,3 +129,29 @@ def test_deleting_an_account_names_what_is_missing():
 )
 def test_a_word_nobody_defined(text, scored):
     assert ("undefined_term" in run(text)[0]) is scored
+
+
+# General causes found by the fourth unseen batch, with other sentences
+
+
+@pytest.mark.parametrize(
+    ("text", "rule", "scored"),
+    [
+        ("Clerks can reserve a meeting room for clients. Only the office manager can make reservations.", "contradiction", True),
+        ("Families can book a nanny. A nanny's first aid certificate expires after 2 years.", "lifecycle", True),
+        ("Families can book a nanny. The booking's status changes to cancelled when the nanny is ill.", "lifecycle", False),
+        ("The scanner blocks suspicious parcels and tells the guard.", "undefined_term", True),
+        ("Guards can report suspicious parcels.", "undefined_term", False),  # a person judges
+        ("Guests can print a day pass. The pass should be valid long enough for a visit.", "vague", True),
+        ("Drivers can send a location. It is sent as soon as the phone reconnects.", "vague", False),
+        ("Drivers can send a location. It is sent as soon as possible.", "vague", True),
+        ("Guides can start a tour. If two tours overlap, the later one is moved by 15 minutes.", "failure", False),
+        ("Guides can start a tour. If the microphone is unplugged, the tour pauses.", "failure", False),
+    ],
+)
+def test_causes_from_the_fourth_batch(text, rule, scored):
+    assert (rule in run(text)[0]) is scored
+
+
+def test_an_object_stops_before_the_words_that_describe_it():
+    assert run("Residents can choose which rooms they want alarms for.")[2].reading.object == "room"
