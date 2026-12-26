@@ -26,6 +26,11 @@
         }
         if (theme !== "dark" && theme !== "light") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.dataset.theme = theme;
+        try {
+          document.documentElement.classList.toggle("has-idea", Boolean(sessionStorage.getItem("speclint-idea")?.trim()));
+        } catch {
+          // The same, without an idea from the landing page.
+        }
       })();
     </script>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
@@ -92,8 +97,8 @@
               <label><input type="checkbox" name="riskOverlay" value="high_availability" /> High availability</label>
             </div>
           </fieldset>
-          <label class="hidden-label" for="titleInput">Spec title</label>
-          <input id="titleInput" class="title" maxlength="140" autocomplete="off" placeholder="Spec title" value="Group chat" />
+          <label class="hidden-label" for="titleInput">Title</label>
+          <input id="titleInput" class="title" maxlength="140" autocomplete="off" placeholder="Title" value="Group chat" />
           <div class="spec">
             <div id="specMarks" class="spec-text marks" aria-hidden="true"></div>
             <label class="hidden-label" for="specInput">Spec text</label>
@@ -109,6 +114,7 @@
               } catch {
                 // Storage is blocked.
               }
+              document.documentElement.classList.remove("has-idea");
             </script>
           </div>
           <div id="editorStatus" class="status" role="status" hidden></div>

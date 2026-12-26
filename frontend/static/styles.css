@@ -35,7 +35,8 @@ option { background: var(--raise); color: var(--ink); }
 
 .bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: start; padding-top: 20px; }
 .editor, .results, .details, .status { scroll-margin-top: var(--landing); }
-.editor { position: sticky; top: var(--landing); display: flex; flex-direction: column; height: clamp(420px, calc(100svh - 104px), 600px); border-radius: 16px; background: var(--raise); transition: box-shadow 160ms; }
+main :is(a, button, input, select, textarea, summary) { scroll-margin: var(--landing) 0 12px; }
+.editor { position: sticky; top: var(--landing); display: flex; flex-direction: column; min-height: clamp(420px, calc(100svh - 104px), 600px); border-radius: 16px; background: var(--raise); transition: box-shadow 160ms; }
 .editor:has(.title:focus-visible, .spec-text:focus-visible) { box-shadow: 0 0 0 2px var(--tone); }
 .controls { display: flex; align-items: center; gap: 8px; padding: 10px; }
 .field { display: flex; align-items: center; gap: 8px; }
@@ -51,8 +52,9 @@ option { background: var(--raise); color: var(--ink); }
 .checks label { display: flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 340; cursor: pointer; }
 .checks input { width: 17px; height: 17px; margin: 0; accent-color: var(--btn); }
 .title { width: 100%; padding: 8px 20px 2px; border: 0; background: none; font-size: 20px; font-weight: 420; letter-spacing: -0.015em; }
-.spec { position: relative; flex: 1; min-height: 0; }
+.spec { position: relative; flex: 1; min-height: 132px; }
 .spec-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 8px 20px 20px; border: 0; background: none; font: inherit; font-size: 17px; line-height: 1.75; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden auto; scrollbar-gutter: stable; scrollbar-width: thin; resize: none; }
+.has-idea :is(.title, .spec-text) { visibility: hidden; } /* until the visitor's own words have replaced the sample */
 .title::placeholder, .spec-text::placeholder { color: var(--soft); opacity: 1; }
 .title:focus-visible, .spec-text:focus-visible { outline: 0; }
 .marks { overflow: hidden; color: transparent; pointer-events: none; }
@@ -61,7 +63,7 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .status p { flex: 1 1 200px; color: var(--soft); }
 .status strong { display: block; color: var(--ink); font-weight: 500; }
 .bottom { display: flex; align-items: center; gap: 8px; padding: 10px; }
-.bottom p { flex: 1; padding: 0 10px; color: var(--soft); font-size: 14px; line-height: 1.45; }
+.bottom p { flex: 1; padding: 0 10px; color: var(--soft); font-size: 14px; line-height: 1.45; text-wrap: balance; }
 .btn-run { justify-content: center; min-width: 104px; min-height: 46px; padding: 0 22px; font-size: 16px; }
 .bottom .btn:not(.btn-run) { min-height: 46px; }
 
@@ -82,7 +84,7 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 
 .lead { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; }
 .lead > div:first-child { flex: 1; }
-.lead p { color: var(--soft); }
+.lead p { color: var(--soft); text-wrap: pretty; }
 .lead > div:first-child p { margin-top: 6px; }
 .score { flex: none; font-size: 14.5px; line-height: 1.5; text-align: right; }
 .score b { color: var(--ink); font-size: 17px; }
@@ -123,7 +125,7 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .more .quote { padding: 4px 3px 0; }
 .more .quote mark + mark { margin-left: 8px; }
 .more dl { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 6px 12px; max-width: 68ch; margin-top: 12px; }
-.more dt, .more dd { color: var(--soft); }
+.more dt, .more dd { color: var(--soft); text-wrap: pretty; }
 .more dt { font-size: 14px; line-height: 1.66; }
 .more .ask-first { color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
@@ -234,16 +236,19 @@ footer .foot { padding-bottom: 40px; }
 
 @media (max-width: 959px) {
   .bench { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 8px; }
-  .editor { position: static; height: 440px; }
+  .editor { position: static; min-height: 440px; }
   .details { padding-top: 48px; }
+  .panel-head:has(.tools) { flex-wrap: wrap; }
+  .panel-head:has(.tools) p { flex: 1 0 100%; }
 }
 
 @media (max-width: 767px) {
   :root { --landing: 70px; }
-  .editor { height: clamp(380px, 62svh, 480px); margin: 0 -8px; }
+  .editor { min-height: clamp(380px, 62svh, 480px); margin: 0 -8px; }
   .title { padding-inline: 16px; }
   .spec-text { padding: 6px 16px 16px; }
-  .bottom p { padding: 0 6px; font-size: 13.5px; }
+  .bottom { flex-wrap: wrap; justify-content: flex-end; }
+  .bottom p { flex: 1 0 100%; padding: 0 6px 2px; }
   .status { flex-wrap: wrap; }
   .status p:has(~ .btn ~ .btn) { flex-basis: 100%; }
   .context .field { float: none; width: 100%; padding: 0; margin-bottom: 8px; }
@@ -275,10 +280,10 @@ footer .foot { padding-bottom: 40px; }
   #traceList tbody :is(th, td) { padding: 0; border: 0; }
   #traceList td { margin-top: 10px; }
   .cell-name { display: block; font-size: 14px; }
-  .run { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; }
-  .run b { grid-column: 1; }
-  .run-restore { grid-area: 1 / 2; }
-  .run :is(.run-count, .run-score, .run-time) { grid-column: 1; }
+  .run { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  .run b { flex: 1 0 calc(100% - 100px); }
+  .run-restore { order: 1; }
+  .run :is(.run-count, .run-score, .run-time) { order: 2; }
   .toast { right: 20px; bottom: 20px; }
   footer .foot { gap: 6px 24px; margin-top: 56px; }
   footer .foot span { flex: 1 0 100%; }
@@ -292,7 +297,7 @@ footer .foot { padding-bottom: 40px; }
   main .link { min-height: 44px; padding: 9px 0; }
   .issue-row { padding: 12px 0; }
   #traceList li + li { margin-top: 0; }
-  #traceList td:nth-child(2) li { align-items: center; }
+  #traceList .severity { padding-top: 9px; }
   .how { margin-top: 0; }
   .how summary, .worth summary { padding: 11px 0; }
   .worth { padding-top: 8px; }

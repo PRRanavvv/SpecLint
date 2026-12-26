@@ -477,8 +477,8 @@ LEFT = """
 @pytest.mark.parametrize(
     ("severities", "settled", "says"),
     [
-        (["high", "medium", "low"], [], "1 of them is serious, and it comes first."),
-        (["critical", "high", "low"], [], "2 of them are serious, and they come first."),
+        (["high", "medium", "low"], [], "1 is serious, and it comes first."),
+        (["critical", "high", "low"], [], "2 are serious, and they come first."),
         (["high", "high"], [], "All of them are serious."),
         (["high"], [], "It's a serious one."),
         (["medium", "low"], [], "None of them is serious."),

@@ -164,6 +164,7 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .top { position: sticky; top: 0; z-index: 5; background: var(--bg); }
 .top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
 .mark { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 520; letter-spacing: -0.01em; text-decoration: none; }
+.mark svg { flex: none; }
 .top nav { display: flex; gap: 26px; }
 .top nav a { color: var(--soft); font-size: 14.5px; text-decoration: none; }
 .top nav a:hover { color: var(--ink); }
@@ -184,9 +185,14 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
   .top .wrap { height: 58px; gap: 18px; }
 }
 
+@media (max-width: 430px) {
+  .top .wrap { gap: 14px; }
+  .top .btn { padding: 0 13px; }
+}
+
 /* The narrowest phones have room for the switch or this link. The footer has the link too. */
 @media (max-width: 379px) {
-  .top nav { display: none; }
+  .top:has(.btn) nav { display: none; }
 }
 
 /* A thumb needs 44px. These grow without moving anything. */

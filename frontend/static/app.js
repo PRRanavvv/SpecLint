@@ -861,7 +861,7 @@ function summaryText({ summary, issues, reading }) {
 function seriousText(serious, all) {
   if (!serious) return all === 1 ? "It isn't a serious one." : "None of them is serious.";
   if (serious === all) return all === 1 ? "It's a serious one." : "All of them are serious.";
-  return serious === 1 ? "1 of them is serious, and it comes first." : `${serious} of them are serious, and they come first.`;
+  return serious === 1 ? "1 is serious, and it comes first." : `${serious} are serious, and they come first.`;
 }
 
 // The score belongs to the spec, so a decision is shown next to it and never changes it.
