@@ -38,6 +38,7 @@ const state = {
   sharedReadOnly: false,
   ownRecords: null,
   checking: false,
+  typed: null, // the text as it was last typed, or null once it was checked or replaced
   waking: false, // the visitor has been told the server is starting
   retry: null, // how to run again what could not be run
   work: 0, // goes up when the visitor clears their work
@@ -56,6 +57,7 @@ const TABS = ["tests", "rewrite", "trace", "history"];
 const els = {
   titleInput: document.querySelector("#titleInput"),
   specInput: document.querySelector("#specInput"),
+  spec: document.querySelector(".spec"),
   specMarks: document.querySelector("#specMarks"),
   specForm: document.querySelector("#specForm"),
   editorStatus: document.querySelector("#editorStatus"),
@@ -678,6 +680,7 @@ async function analyze(options = {}) {
     state.report = report;
     if (recordHistory) addHistory(report, specText);
     state.analyzedSpecText = specText;
+    if (specText === currentSpecText()) state.typed = null;
     state.source = null;
     state.decidingIssueId = null;
     state.suppressingIssueId = null;
@@ -716,6 +719,7 @@ function onSpecInput() {
   if (state.report) hideStatus();
   forgetReplaced();
   state.source = null;
+  holdHeight();
   renderStale();
   renderMarks();
   renderExampleChoice();
@@ -768,9 +772,17 @@ function addHistory(report, specText) {
   storeHistory();
 }
 
+// The box is as tall as its text. While someone types it only grows, so that nothing moves back and forth under their
+// hands. It fits the text again when that is checked or replaced.
+function holdHeight() {
+  state.typed = els.specInput.value;
+  els.spec.style.setProperty("--held", `${els.spec.offsetHeight}px`);
+}
+
 // The spec with one issue's sentence marked. It sits behind the transparent text of the editor.
 function renderMarks() {
   const text = els.specInput.value;
+  if (text !== state.typed) els.spec.style.setProperty("--held", "0px");
   const issue = [...(state.report?.issues || []), ...(state.report?.worth_checking || [])].find((item) => item.id === state.openIssueId);
   const spans = state.source ? sentenceSpans(text, [state.source]) : issue ? sentenceSpans(text, issue.evidence_quotes || []) : [];
   let html = "";

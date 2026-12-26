@@ -110,6 +110,7 @@
                 if (idea?.trim()) {
                   document.getElementById("titleInput").value = "";
                   document.getElementById("specInput").value = idea;
+                  document.getElementById("specMarks").textContent = `${idea}\n`; // the box takes its height from this
                 }
               } catch {
                 // Storage is blocked.

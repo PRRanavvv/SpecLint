@@ -37,7 +37,7 @@ option { background: var(--raise); color: var(--ink); }
 .bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: start; padding-top: 20px; }
 .editor, .results, .details, .status { scroll-margin-top: var(--landing); }
 main :is(a, button, input, select, textarea, summary) { scroll-margin: var(--landing) 0 12px; }
-.editor { position: sticky; top: var(--landing); display: flex; flex-direction: column; min-height: clamp(420px, calc(100svh - 104px), 600px); border-radius: 16px; background: var(--raise); transition: box-shadow 160ms; }
+.editor { position: sticky; top: var(--landing); --tallest: clamp(420px, calc(100svh - 104px), 600px); display: flex; flex-direction: column; max-height: max(var(--tallest), var(--needs, 0px)); border-radius: 16px; background: var(--raise); transition: box-shadow 160ms; }
 .editor:has(.title:focus-visible, .spec-text:focus-visible) { box-shadow: 0 0 0 2px var(--tone); }
 .controls { display: flex; align-items: center; gap: 8px; padding: 10px; }
 .field { display: flex; align-items: center; gap: 8px; }
@@ -53,12 +53,19 @@ main :is(a, button, input, select, textarea, summary) { scroll-margin: var(--lan
 .checks label { display: flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 340; cursor: pointer; }
 .checks input { width: 17px; height: 17px; margin: 0; accent-color: var(--btn); }
 .title { width: 100%; padding: 8px 20px 2px; border: 0; background: none; font-size: 20px; font-weight: 420; letter-spacing: -0.015em; }
-.spec { position: relative; flex: 1; min-height: 132px; }
+/* The box is as tall as its text, which .marks repeats with a line to spare. At --tallest the text scrolls. Context and
+   the messages take their room from the text, down to four lines, and only then does the box grow. */
+.editor > :not(.spec) { flex: none; }
+.editor:has(.context:not([hidden])) { --needs: 500px; }
+.editor:has(.context:not([hidden])):has(.status:not([hidden])) { --needs: 580px; }
+.spec { position: relative; display: grid; flex: 0 1 auto; grid-template-rows: minmax(0, 1fr); min-height: 132px; overflow: hidden; }
+.spec > .marks, .spec::before { grid-area: 1 / 1; }
+.spec::before { content: ""; height: max(178px, var(--held, 0px)); }
 .spec-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 8px 20px 20px; border: 0; background: none; font: inherit; font-size: 17px; line-height: 1.75; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden auto; scrollbar-gutter: stable; scrollbar-width: thin; resize: none; }
 .has-idea :is(.title, .spec-text) { visibility: hidden; } /* until the visitor's own words have replaced the sample */
 .title::placeholder, .spec-text::placeholder { color: var(--soft); opacity: 1; }
 .title:focus-visible, .spec-text:focus-visible { outline: 0; }
-.marks { overflow: hidden; color: transparent; pointer-events: none; }
+.marks { position: relative; height: auto; min-height: 0; padding-bottom: 50px; overflow: hidden; color: transparent; pointer-events: none; }
 mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(--marked); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .status { display: flex; align-items: center; gap: 10px; margin: 0 10px; padding: 12px 12px 12px 14px; border-radius: 10px; background: var(--bg); font-size: 15px; line-height: 1.5; }
 .status p { flex: 1 1 200px; color: var(--soft); }
@@ -240,11 +247,12 @@ footer .foot { padding-bottom: 40px; }
 
 @media (min-width: 960px) and (max-width: 1199px) {
   .bench, .test { column-gap: 40px; }
+  .editor:has(.context:not([hidden])):has(.status:not([hidden])) { --needs: 600px; }
 }
 
 @media (max-width: 959px) {
   .bench { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 8px; }
-  .editor { position: static; min-height: 440px; }
+  .editor { --tallest: 440px; position: static; }
   .details { padding-top: 48px; }
   .panel-head:has(.tools) { flex-wrap: wrap; }
   .panel-head:has(.tools) p { flex: 1 0 100%; }
@@ -252,7 +260,11 @@ footer .foot { padding-bottom: 40px; }
 
 @media (max-width: 767px) {
   :root { --landing: 70px; }
-  .editor { min-height: clamp(380px, 62svh, 480px); margin: 0 -8px; }
+  .editor { --tallest: clamp(380px, 62svh, 480px); margin: 0 -8px; }
+  .editor:has(.status:not([hidden])) { --needs: 500px; }
+  .editor:has(.context:not([hidden])) { max-height: none; }
+  .editor:has(.context:not([hidden])) .spec { max-height: 178px; }
+  .marks { padding-bottom: 46px; }
   .title { padding-inline: 16px; }
   .spec-text { padding: 6px 16px 16px; }
   .bottom { flex-wrap: wrap; justify-content: flex-end; }
