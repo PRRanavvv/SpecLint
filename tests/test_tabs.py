@@ -55,7 +55,7 @@ def test_a_shared_report_has_no_history_tab():
 
 
 def test_without_a_report_the_tabs_say_what_they_need():
-    out = run(START + "els.specInput.value = 'x'; clearSpec(); out.tests = els.testsNote.textContent; out.rewrite = els.rewriteNote.textContent; out.trace = els.traceList.innerHTML; out.actions = els.shareButton.hidden && els.downloadButton.hidden && els.rewriteTools.hidden; undoClear(); out.back = els.testsList.innerHTML; out.shown = !els.shareButton.hidden;")
+    out = run(START + "els.specInput.value = 'x'; clearSpec(); out.tests = els.testsNote.textContent; out.rewrite = els.rewriteNote.textContent; out.trace = els.traceList.innerHTML; out.actions = els.shareButton.hidden && els.downloadButton.hidden && els.rewriteTools.hidden; undo(); out.back = els.testsList.innerHTML; out.shown = !els.shareButton.hidden;")
     assert out["actions"] is True and out["shown"] is True
     assert all("Analyze a spec" in out[name] for name in ("tests", "rewrite", "trace"))
     assert len(items(out["back"])) == len(REPORT["acceptance_tests"])

@@ -21,7 +21,7 @@ const state = {
   decidingIssueId: null,
   issueFilter: "action",
   openIssueId: null, // the one issue that is open; its sentence is marked in the spec
-  cleared: null, // what Clear removed, until the next edit or analysis
+  replaced: null, // what Clear, an example, Restore or the rewrite replaced, until the next edit or analysis
   tab: "tests",
   rewriteView: "formatted",
   source: null, // a sentence a tab pointed at; marked instead of the open issue's
@@ -467,8 +467,8 @@ function renderExampleChoice() {
 }
 
 function showStatus(title, text = "") {
-  const undo = state.cleared ? `<button class="btn" type="button" data-undo>Undo</button>` : "";
-  els.editorStatus.innerHTML = `<p><strong>${escapeHtml(title)}</strong> ${escapeHtml(text)}</p>${undo}`;
+  const undoButton = state.replaced ? `<button class="btn" type="button" data-undo>Undo</button>` : "";
+  els.editorStatus.innerHTML = `<p><strong>${escapeHtml(title)}</strong> ${escapeHtml(text)}</p>${undoButton}`;
   els.editorStatus.hidden = false;
 }
 
@@ -540,23 +540,25 @@ function runPrimaryAction() {
 }
 
 // Only when the verdict is off screen, such as below the editor on a phone.
-function showResults() {
-  const { top } = els.results.getBoundingClientRect();
-  if (top >= 0 && top <= window.innerHeight * 0.6) return;
-  els.results.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+// After a replacement the way back has to be in view too: there, that is just above the results.
+function showResults(withUndo = false) {
+  const topOf = (element) => element.getBoundingClientRect().top;
+  const target = withUndo && topOf(els.editorStatus) < topOf(els.results) ? els.editorStatus : els.results;
+  if (topOf(target) >= 0 && topOf(els.results) <= window.innerHeight * 0.6) return;
+  target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
 }
 
 function prefersReducedMotion() {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-async function analyze({ recordHistory = true, focusResult = true } = {}) {
+async function analyze({ recordHistory = true, focusResult = true, replaced = "" } = {}) {
   leaveSharedView();
   const title = els.titleInput.value.trim() || "Untitled spec";
   const specText = currentSpecText();
   const problem = problemWith(specText);
   const requestId = ++state.analysisRequestId; // also drops the answer to any run still going
-  if (specText) state.cleared = null;
+  if (specText && !replaced) state.replaced = null;
   if (problem) {
     setAnalyzing(false);
     showProblem(...problem);
@@ -573,7 +575,8 @@ async function analyze({ recordHistory = true, focusResult = true } = {}) {
     domain: els.domainSelect.value,
     risk_overlays: selectedRiskOverlays(),
   };
-  hideStatus();
+  const showDone = () => (replaced && state.replaced ? showStatus(replaced) : hideStatus());
+  showDone();
   renderExampleChoice();
   setAnalyzing(true);
   try {
@@ -588,10 +591,10 @@ async function analyze({ recordHistory = true, focusResult = true } = {}) {
     state.decidingIssueId = null;
     state.suppressingIssueId = null;
     openWorstIssue();
-    hideStatus();
+    showDone();
     renderReport();
     els.announcer.textContent = `${verdictLabel(report.verdict)}. ${report.score} out of 100. ${issueCountText()}.`;
-    if (focusResult) showResults();
+    if (focusResult) showResults(Boolean(replaced));
   } catch (error) {
     if (requestId !== state.analysisRequestId) return;
     showProblem(...problemFrom(error));
@@ -611,7 +614,7 @@ function onSettingChange() {
 
 function onSpecInput() {
   if (state.report) hideStatus();
-  forgetCleared();
+  forgetReplaced();
   state.source = null;
   renderStale();
   renderMarks();
@@ -621,12 +624,12 @@ function onSpecInput() {
 }
 
 function onTitleInput() {
-  forgetCleared();
+  forgetReplaced();
 }
 
-function forgetCleared() {
-  if (!state.cleared) return;
-  state.cleared = null;
+function forgetReplaced() {
+  if (!state.replaced) return;
+  state.replaced = null;
   hideStatus();
 }
 
@@ -1295,42 +1298,32 @@ function runTime(run) {
   return date.toDateString() === new Date().toDateString() ? `Today, ${time}` : `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`;
 }
 
-function restoreHistoryRun(index) {
-  const run = state.history[Number(index)];
-  if (!run) return undefined;
-  els.titleInput.value = run.title || "Untitled spec";
-  els.specInput.value = run.specText || "";
-  els.strictnessSelect.value = run.strictness || "balanced";
-  els.domainSelect.value = run.domain || "general";
-  setRiskOverlays(run.riskOverlays || []);
-  state.sourceSpecText = run.specText || null;
-  state.preserveSourceForNextRun = false;
-  return analyze({ recordHistory: false });
+// Replacing the spec, and taking it back
+
+// Everything needed to put the editor and its results back as they were, half-typed forms included.
+function rememberSpec() {
+  leaveSharedView();
+  if (!els.titleInput.value && !els.specInput.value && !state.report) return false;
+  const form = els.issuesList.querySelector(".settle");
+  const { report, sourceSpecText, preserveSourceForNextRun, analyzedSpecText, openIssueId, decidingIssueId, suppressingIssueId } = state;
+  state.replaced = {
+    title: els.titleInput.value,
+    specText: els.specInput.value,
+    scrollTop: els.specInput.scrollTop,
+    strictness: els.strictnessSelect.value,
+    domain: els.domainSelect.value,
+    riskOverlays: selectedRiskOverlays(),
+    typed: form ? [...new FormData(form)] : [],
+    run: { report, sourceSpecText, preserveSourceForNextRun, analyzedSpecText, openIssueId, decidingIssueId, suppressingIssueId },
+  };
+  state.analysisRequestId += 1; // drops the answer to any run still going
+  setAnalyzing(false);
+  return true;
 }
 
-// Clear, and taking it back
-
-// Clears at once. The old results are only hidden, so Undo brings them back as they were, half-typed forms included.
 function clearSpec() {
-  leaveSharedView();
-  if (els.titleInput.value || els.specInput.value || state.report) {
-    state.cleared = {
-      title: els.titleInput.value,
-      specText: els.specInput.value,
-      scrollTop: els.specInput.scrollTop,
-      strictness: els.strictnessSelect.value,
-      domain: els.domainSelect.value,
-      riskOverlays: selectedRiskOverlays(),
-      run: {
-        report: state.report,
-        sourceSpecText: state.sourceSpecText,
-        analyzedSpecText: state.analyzedSpecText,
-        openIssueId: state.openIssueId,
-      },
-    };
-    state.analysisRequestId += 1; // drops the answer to any run still going
-    setAnalyzing(false);
-    Object.assign(state, { report: null, sourceSpecText: null, analyzedSpecText: null, openIssueId: null, preserveSourceForNextRun: false });
+  if (rememberSpec()) {
+    Object.assign(state, { report: null, sourceSpecText: null, preserveSourceForNextRun: false, analyzedSpecText: null, openIssueId: null, decidingIssueId: null, suppressingIssueId: null });
     els.titleInput.value = "";
     els.specInput.value = "";
     holdPlace();
@@ -1343,10 +1336,52 @@ function clearSpec() {
   focusSpec();
 }
 
-function undoClear() {
-  if (!state.cleared) return;
-  const { title, specText, scrollTop, strictness, domain, riskOverlays, run } = state.cleared;
-  state.cleared = null;
+function loadExample() {
+  const example = state.examples[Number(els.exampleSelect.value)];
+  if (!els.exampleSelect.value || !example) return undefined;
+  // Stepping through the menu with the arrow keys must not make Undo forget the visitor's own text.
+  const browsing = state.replaced && state.examples.some((other) => other.spec_text === els.specInput.value);
+  if (!browsing) rememberSpec();
+  els.titleInput.value = example.title;
+  els.specInput.value = example.spec_text;
+  return analyze({ replaced: "Example loaded." });
+}
+
+function restoreHistoryRun(index) {
+  const run = state.history[Number(index)];
+  if (!run) return undefined;
+  rememberSpec();
+  els.titleInput.value = run.title || "Untitled spec";
+  els.specInput.value = run.specText || "";
+  els.strictnessSelect.value = run.strictness || "balanced";
+  els.domainSelect.value = run.domain || "general";
+  setRiskOverlays(run.riskOverlays || []);
+  renderContextButton();
+  state.sourceSpecText = run.specText || null;
+  state.preserveSourceForNextRun = false;
+  focusSpec();
+  return analyze({ recordHistory: false, replaced: "Earlier run restored." });
+}
+
+function useRewrite() {
+  if (readOnlyBlocked() || !state.report?.rewritten_spec) return undefined;
+  const { rewritten_spec: rewrite, title } = state.report;
+  rememberSpec();
+  state.sourceSpecText = state.sourceSpecText || els.specInput.value.trim();
+  state.preserveSourceForNextRun = true;
+  els.specInput.value = rewrite;
+  els.titleInput.value = title;
+  focusSpec();
+  return analyze({ replaced: "Rewrite in use." });
+}
+
+function undo() {
+  if (!state.replaced) return;
+  const { title, specText, scrollTop, strictness, domain, riskOverlays, typed, run } = state.replaced;
+  state.replaced = null;
+  state.source = null;
+  state.analysisRequestId += 1;
+  setAnalyzing(false);
   Object.assign(state, run);
   els.titleInput.value = title;
   els.specInput.value = specText;
@@ -1357,13 +1392,16 @@ function undoClear() {
   renderExampleChoice();
   hideStatus();
   if (state.report) {
-    els.noResults.hidden = true;
-    els.report.hidden = false;
+    renderReport();
+    const form = els.issuesList.querySelector(".settle");
+    typed.forEach(([name, value]) => {
+      if (form?.elements[name]) form.elements[name].value = value;
+    });
+  } else {
+    renderNoResults();
+    renderTabs();
+    renderMarks();
   }
-  renderTabs();
-  releasePlace();
-  renderStale();
-  renderMarks();
   focusSpec();
   els.specInput.scrollTop = scrollTop;
   els.specMarks.scrollTop = scrollTop;
@@ -1668,16 +1706,6 @@ async function reopenDecision(issueId) {
   toast("Issue reopened.");
 }
 
-function useRewrite({ rerun = false } = {}) {
-  if (readOnlyBlocked()) return;
-  if (!state.report?.rewritten_spec) return;
-  state.sourceSpecText = state.sourceSpecText || els.specInput.value.trim();
-  state.preserveSourceForNextRun = true;
-  els.specInput.value = state.report.rewritten_spec;
-  els.titleInput.value = state.report.title;
-  if (rerun) analyze();
-}
-
 function byOwner(record) {
   return record.owner ? ` by ${record.owner}` : "";
 }
@@ -1939,7 +1967,7 @@ document.body.addEventListener("keydown", (event) => {
 
 els.clearButton.addEventListener("click", clearSpec);
 els.editorStatus.addEventListener("click", (event) => {
-  if (event.target.closest("[data-undo]")) undoClear();
+  if (event.target.closest("[data-undo]")) undo();
 });
 els.titleInput.addEventListener("input", onTitleInput);
 els.contextButton.addEventListener("click", toggleContext);
@@ -1955,13 +1983,7 @@ els.themeToggle.addEventListener("click", () => {
   setTheme(currentTheme() === "dark" ? "light" : "dark");
 });
 
-els.exampleSelect.addEventListener("change", () => {
-  const example = state.examples[Number(els.exampleSelect.value)];
-  if (!els.exampleSelect.value || !example) return;
-  els.titleInput.value = example.title;
-  els.specInput.value = example.spec_text;
-  analyze();
-});
+els.exampleSelect.addEventListener("change", loadExample);
 
 els.issueFilter.addEventListener("change", () => {
   state.issueFilter = els.issueFilter.value;
@@ -2018,7 +2040,7 @@ els.diffButton.addEventListener("click", () => {
   renderRewrite();
 });
 
-els.useRewriteButton.addEventListener("click", () => useRewrite({ rerun: true }));
+els.useRewriteButton.addEventListener("click", useRewrite);
 
 els.copyRewriteButton.addEventListener("click", () => copyText(state.report.rewritten_spec, "Rewrite copied."));
 

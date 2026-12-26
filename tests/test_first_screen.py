@@ -327,29 +327,75 @@ def test_clearing_happens_at_once_and_offers_undo():
 
 
 def test_undo_brings_back_title_text_settings_and_results():
-    out = run(CLEARED + "els.strictnessSelect.value = 'ruthless'; els.domainSelect.value = 'health'; onSettingChange(); undoClear(); out.same = look() === before; out.status = els.editorStatus.hidden;")
+    out = run(CLEARED + "els.strictnessSelect.value = 'ruthless'; els.domainSelect.value = 'health'; onSettingChange(); undo(); out.same = look() === before; out.status = els.editorStatus.hidden;")
     assert out == {"same": True, "status": True}
 
 
 def test_undo_goes_away_with_the_next_edit():
     for edit in ("els.specInput.value = 'T'; onSpecInput();", "els.titleInput.value = 'T'; onTitleInput();"):
-        out = run(CLEARED + edit + "out.hidden = els.editorStatus.hidden; undoClear(); out.report = state.report;")
+        out = run(CLEARED + edit + "out.hidden = els.editorStatus.hidden; undo(); out.report = state.report;")
         assert out["hidden"] is True and out["report"] is None
 
 
 def test_undo_goes_away_with_the_next_analysis():
-    out = run(CLEARED + "els.specInput.value = 'Tutors can delete any worksheet.'; await analyze(); out.hidden = els.editorStatus.hidden; undoClear(); out.text = els.specInput.value;")
+    out = run(CLEARED + "els.specInput.value = 'Tutors can delete any worksheet.'; await analyze(); out.hidden = els.editorStatus.hidden; undo(); out.text = els.specInput.value;")
     assert out == {"hidden": True, "text": "Tutors can delete any worksheet."}
 
 
 def test_pressing_analyze_or_clear_on_an_empty_editor_keeps_undo():
-    out = run(CLEARED + "await analyze(); out.status = els.editorStatus.innerHTML; clearSpec(); undoClear(); out.same = look() === before;")
+    out = run(CLEARED + "await analyze(); out.status = els.editorStatus.innerHTML; clearSpec(); undo(); out.same = look() === before;")
     assert "Nothing to analyze yet" in out["status"] and "Undo" in out["status"] and out["same"]
 
 
 def test_clearing_an_empty_page_offers_nothing_to_undo():
     out = run(CLEARED + "els.specInput.value = 'T'; onSpecInput(); els.specInput.value = ''; onSpecInput(); clearSpec(); out.hidden = els.editorStatus.hidden;")
     assert out["hidden"] is True
+
+
+# The other three ways to lose what is in the editor
+
+HALF_TYPED = START + LOOK + "els.titleInput.value = 'My title'; els.specInput.value += ' One more line.'; onSpecInput(); const before = look();"
+REPLACING = {
+    "Example loaded.": "state.examples = [{ title: 'Password reset flow', spec_text: 'Users can reset their password by email.' }]; els.exampleSelect.value = '0'; await loadExample();",
+    "Earlier run restored.": "state.history = [{ title: 'Older', specText: 'Tutors can delete any worksheet.', strictness: 'ruthless', domain: 'health', riskOverlays: [] }]; await restoreHistoryRun(0);",
+    "Rewrite in use.": "await useRewrite();",
+}
+STATUS = "out.hidden = els.editorStatus.hidden; out.status = els.editorStatus.innerHTML;"
+
+
+def words(html):
+    return re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", html)).strip()
+
+
+@pytest.mark.parametrize(("message", "replace"), REPLACING.items())
+def test_replacing_the_spec_offers_undo_which_brings_everything_back(message, replace):
+    out = run(HALF_TYPED + replace + STATUS + "out.changed = look() !== before; undo(); out.same = look() === before; out.gone = els.editorStatus.hidden;")
+    assert out["changed"] and not out["hidden"] and words(out["status"]) == f"{message} Undo"
+    assert out["same"] and out["gone"]
+
+
+@pytest.mark.parametrize("replace", REPLACING.values())
+def test_undo_of_a_replacement_goes_away_with_the_next_edit_or_analysis(replace):
+    for step in ("onSpecInput();", "await analyze();"):
+        out = run(HALF_TYPED + replace + "const now = els.specInput.value;" + step + STATUS + "undo(); out.kept = els.specInput.value === now;")
+        assert out["hidden"] and out["kept"]
+
+
+@pytest.mark.parametrize("replace", REPLACING.values())
+def test_undo_is_still_offered_when_the_replacement_cannot_be_analyzed(replace):
+    out = run(HALF_TYPED + "replies['POST /api/analyze'] = { offline: true };" + replace + STATUS + "undo(); out.same = look() === before;")
+    assert "reach the analyzer" in out["status"] and "Undo" in out["status"] and out["same"]
+
+
+def test_trying_several_examples_still_undoes_to_the_visitors_own_text():
+    two = "state.examples = [{ title: 'A', spec_text: 'Tutors can delete any worksheet.' }, { title: 'B', spec_text: 'Tutors can share any worksheet.' }];"
+    out = run(HALF_TYPED + two + "for (const pick of ['0', '1']) { els.exampleSelect.value = pick; await loadExample(); } undo(); out.same = look() === before;")
+    assert out["same"]
+
+
+def test_undo_drops_the_answer_still_on_its_way():
+    out = run(HALF_TYPED + "state.examples = [{ title: 'A', spec_text: 'Tutors can delete any worksheet.' }]; els.exampleSelect.value = '0'; const going = loadExample(); undo(); await going; out.same = look() === before; out.button = els.analyzeButton.textContent;")
+    assert out == {"same": True, "button": "Analyze"}
 
 
 # Decisions beside the score
