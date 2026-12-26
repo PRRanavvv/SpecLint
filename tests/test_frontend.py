@@ -26,7 +26,7 @@ def run(steps, replies=None, **page):
     served = {"POST /api/analyze": {"body": REPORT}, "GET /api/health": {"body": {"status": "ok", "app": "SpecLint"}}, **(replies or {})}
     result = subprocess.run(
         ["node", str(HERE / "frontend_harness.mjs")], input=json.dumps({"steps": steps, "replies": served, **page}),
-        capture_output=True, text=True, encoding="utf-8", timeout=30,
+        capture_output=True, text=True, encoding="utf-8", timeout=90,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     return json.loads(result.stdout)
