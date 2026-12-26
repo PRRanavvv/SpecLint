@@ -36,7 +36,8 @@ SMALL_PHONES = ["320x640", *PHONES]
 TEXTS = {
     "seven": "Students can create a group chat for their project. Anyone in the group can add or remove people. Messages should load fast.",
     "unsure": "Delete the worksheet.",
-    "unnamed": "Admins must delete.",
+    "unnamed": "It should sync with the calendar automatically.",
+    "unread": "Reports are nice and the thing.",
     "long": "Teachers can assign weekly project review sessions. Anyone can delete any review session. Sessions should load quickly.",
 }
 TOOL = ["360x740", "390x844", "768x1024", "1024x600", "1366x650", "1440x900"]
@@ -106,7 +107,15 @@ async function measureIdea() {
   return found;
 }
 
-const until = async (ready) => { for (let i = 0; i < 100 && !ready(); i += 1) await pause(50); };
+// The page's clock runs ahead of the server, so this asks the server something each time, which takes real time.
+const until = async (ready) => {
+  for (let i = 0; i < 600; i += 1) {
+    if (ready()) return;
+    await (await fetch("/api/health")).text();
+    await pause(10);
+  }
+  throw new Error(`Still waiting for ${ready}`);
+};
 const type = (page, text) => {
   const input = page.querySelector("#specInput");
   input.value = text;
@@ -205,8 +214,14 @@ const report = (all) => {
 """
 
 
-@cache
 def landings():
+    found = measured_once()
+    assert "error" not in found, found["error"]
+    return found
+
+
+@cache
+def measured_once():
     class Handler(SimpleHTTPRequestHandler):
         def do_GET(self):
             if self.path.startswith("/api/"):
