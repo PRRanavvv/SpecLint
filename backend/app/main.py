@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .analyzer import SpecInputError, analyze_spec
 from .examples import EXAMPLES
-from .limits import MAX_REQUEST_BYTES, RequestSizeLimit
+from .limits import MAX_REQUEST_BYTES, RateLimit, RequestSizeLimit, Visits
 from .models import (
     DecisionCreateRequest,
     DecisionRecord,
@@ -55,6 +55,9 @@ app = FastAPI(
 )
 
 WORKSPACE_HEADER = "X-SpecLint-Workspace"
+ANALYSES_A_MINUTE = 20  # for one visitor
+REQUESTS_A_MINUTE = 120  # everything else: saving, reopening and listing decisions
+visits = Visits()
 
 
 def parse_origins(value: str) -> list[str]:
@@ -75,9 +78,15 @@ def allow_origins(application: FastAPI, origins: list[str]) -> None:
     )
 
 
-app.add_middleware(RequestSizeLimit, limit=MAX_REQUEST_BYTES)
-# Added last, so that every answer, errors included, can be read by the configured frontend.
-allow_origins(app, parse_origins(os.getenv("SPECLINT_ALLOWED_ORIGINS", "")))
+def protect(application: FastAPI, origins: list[str], analyses: int = ANALYSES_A_MINUTE, requests: int = REQUESTS_A_MINUTE) -> None:
+    application.add_middleware(RequestSizeLimit, limit=MAX_REQUEST_BYTES)
+    # Render sets RENDER on every service.
+    application.add_middleware(RateLimit, visits=visits, analyses=analyses, requests=requests, on_render=bool(os.getenv("RENDER")))
+    # Added last, so that every answer, errors included, can be read by the configured frontend.
+    allow_origins(application, origins)
+
+
+protect(app, parse_origins(os.getenv("SPECLINT_ALLOWED_ORIGINS", "")))
 
 
 @app.exception_handler(sqlite3.IntegrityError)
