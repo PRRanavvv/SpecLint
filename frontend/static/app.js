@@ -20,8 +20,8 @@ const state = {
   suppressingIssueId: null,
   decidingIssueId: null,
   issueFilter: "action",
-  expanded: new Set(), // issues whose details are open
-  markedIssueId: null, // the issue whose sentence is marked in the spec
+  openIssueId: null, // the one issue that is open; its sentence is marked in the spec
+  cleared: null, // what Clear removed, until the next edit or analysis
   rewriteView: "formatted",
   sourceSpecText: null,
   preserveSourceForNextRun: false,
@@ -51,10 +51,13 @@ const els = {
   contextButton: document.querySelector("#contextButton"),
   contextPanel: document.querySelector("#contextPanel"),
   riskOverlayInputs: document.querySelectorAll("[name='riskOverlay']"),
+  main: document.querySelector("main"),
   results: document.querySelector("#results"),
   noResults: document.querySelector("#noResults"),
   report: document.querySelector("#report"),
   scoreValue: document.querySelector("#scoreValue"),
+  settledText: document.querySelector("#settledText"),
+  settledHint: document.querySelector("#settledHint"),
   verdictText: document.querySelector("#verdictText"),
   summaryText: document.querySelector("#summaryText"),
   ledger: document.querySelector("#ledger"),
@@ -455,8 +458,9 @@ function renderExampleChoice() {
   els.exampleSelect.value = index < 0 ? "" : String(index);
 }
 
-function showStatus(title, text) {
-  els.editorStatus.innerHTML = `<strong>${escapeHtml(title)}</strong>${escapeHtml(text)}`;
+function showStatus(title, text = "") {
+  const undo = state.cleared ? `<button class="btn" type="button" data-undo>Undo</button>` : "";
+  els.editorStatus.innerHTML = `<p><strong>${escapeHtml(title)}</strong> ${escapeHtml(text)}</p>${undo}`;
   els.editorStatus.hidden = false;
 }
 
@@ -544,6 +548,7 @@ async function analyze({ recordHistory = true, focusResult = true } = {}) {
   const specText = currentSpecText();
   const problem = problemWith(specText);
   const requestId = ++state.analysisRequestId; // also drops the answer to any run still going
+  if (specText) state.cleared = null;
   if (problem) {
     setAnalyzing(false);
     showProblem(...problem);
@@ -597,11 +602,22 @@ function onSettingChange() {
 
 function onSpecInput() {
   if (state.report) hideStatus();
+  forgetCleared();
   renderStale();
   renderMarks();
   renderExampleChoice();
   const problem = problemWith(currentSpecText());
   if (problem && currentSpecText().length > LONGEST_REWRITE) showProblem(...problem);
+}
+
+function onTitleInput() {
+  forgetCleared();
+}
+
+function forgetCleared() {
+  if (!state.cleared) return;
+  state.cleared = null;
+  hideStatus();
 }
 
 function addHistory(report, specText) {
@@ -640,7 +656,7 @@ function addHistory(report, specText) {
 // The spec with one issue's sentence marked. It sits behind the transparent text of the editor.
 function renderMarks() {
   const text = els.specInput.value;
-  const issue = [...(state.report?.issues || []), ...(state.report?.worth_checking || [])].find((item) => item.id === state.markedIssueId);
+  const issue = [...(state.report?.issues || []), ...(state.report?.worth_checking || [])].find((item) => item.id === state.openIssueId);
   const spans = issue ? sentenceSpans(text, issue.evidence_quotes || []) : [];
   let html = "";
   let from = 0;
@@ -690,6 +706,7 @@ function renderReport() {
   els.scoreValue.textContent = String(report.score);
   els.verdictText.textContent = verdictLabel(report.verdict);
   els.summaryText.textContent = report.summary;
+  renderSettled(report.issues);
   renderLedger(report);
   renderCategoryGuide(report.category_docs);
   renderReading(report.reading);
@@ -702,6 +719,18 @@ function renderReport() {
   renderTrace(report.traceability);
   renderRewrite();
   renderHistory();
+  releasePlace();
+}
+
+// The score belongs to the spec, so a decision is shown next to it and never changes it.
+function renderSettled(issues) {
+  const decided = decisionRecords(issues).length;
+  const accepted = acceptedRiskRecords(issues).length;
+  const parts = [decided && `${decided} decided`, accepted && `${accepted} accepted`].filter(Boolean);
+  els.settledText.hidden = !parts.length;
+  els.settledText.innerHTML = parts.map((part) => `<span>${part}</span>`).join(" ");
+  els.settledHint.hidden = !parts.length || state.sharedReadOnly;
+  els.settledHint.textContent = "Add the answer to the spec to raise the score.";
 }
 
 function renderNoResults() {
@@ -729,7 +758,7 @@ function renderLedger(report) {
       ${lost.map((item) => `<li class="${escapeHtml(item.severity)}"><span>${Number(item.count)} ${label(item.severity)} <b>&minus;${item.points}</b></span></li>`).join("")}
     </ul>
   `;
-  els.rubricText.textContent = `Every spec starts at 100. Each critical issue takes off ${points(weights.critical)} points, high ${points(weights.high)}, medium ${points(weights.medium)} and low ${points(weights.low)}. The score stops at 0. Decided and accepted issues still count until the spec itself has the answer.`;
+  els.rubricText.textContent = `Every spec starts at 100. Each critical issue takes off ${points(weights.critical)} points, high ${points(weights.high)}, medium ${points(weights.medium)} and low ${points(weights.low)}. The score stops at 0. Decided and accepted issues still count, because the spec itself hasn't changed.`;
   els.strictnessHelp.textContent = strictnessCopy[els.strictnessSelect.value] || "";
 }
 
@@ -766,9 +795,13 @@ function rowsShown(filter) {
 const filterNames = { action: "Open", decided: "Decided", accepted: "Accepted", all: "All" };
 
 function openWorstIssue() {
-  const [first] = rowsShown(state.issueFilter);
-  state.expanded = new Set(first ? [first.issue.id] : []);
-  state.markedIssueId = first?.issue.id || null;
+  state.openIssueId = rowsShown(state.issueFilter)[0]?.issue.id || null;
+}
+
+// After a decision or another filter, the open issue may have left the list.
+function keepOneOpen() {
+  const shown = [...rowsShown(state.issueFilter).map(({ issue }) => issue), ...(state.report?.worth_checking || [])];
+  if (!shown.some((issue) => issue.id === state.openIssueId)) openWorstIssue();
 }
 
 function renderIssues() {
@@ -791,30 +824,44 @@ function emptyListText() {
   }
   if (state.issueFilter === "decided") return "Nothing decided yet. Use Decide on an issue to record what your team chose.";
   if (state.issueFilter === "accepted") return "No accepted risks yet. Use Accept on an issue you have chosen not to fix.";
-  return "Every issue has been decided or accepted. Add the answers to the spec to raise its score.";
+  return "Every issue has been decided or accepted.";
 }
 
 const CHEVRON = `<svg width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><path d="M5 7l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>`;
 
+// A closed row is one button and nothing else. Everything there is to do with an issue is inside it.
 function issueMarkup({ issue, kind, record, status }) {
   const id = escapeHtml(issue.id);
-  const open = state.expanded.has(issue.id);
+  const open = state.openIssueId === issue.id;
   const quotes = issue.evidence_quotes?.length ? issue.evidence_quotes : [issue.evidence];
+  const note = rowNote(kind, status);
   return `
     <li class="issue ${status === "unsure" ? "" : escapeHtml(issue.severity)}">
       <button class="issue-row" type="button" aria-expanded="${open}" aria-controls="more-${id}" data-toggle="${id}">
         ${CHEVRON}
         ${status === "unsure" ? "" : `<span class="severity">${escapeHtml(sentenceCase(issue.severity))}</span>`}
-        <b>${escapeHtml(issue.title)}</b>
+        <span class="name"><b>${escapeHtml(issue.title)}</b>${note ? ` <span class="note">${note}</span>` : ""}</span>
         <span class="quote">${quotes.filter(Boolean).map((quote) => `<span>&ldquo;${escapeHtml(quote)}&rdquo;</span>`).join(" ")}</span>
       </button>
-      ${actionsMarkup({ issue, kind, status })}
-      ${state.decidingIssueId === issue.id && status === "open" ? decisionForm(issue) : ""}
-      ${state.suppressingIssueId === issue.id && status === "open" ? suppressionForm(issue) : ""}
-      ${record ? `<div class="more record">${definitions(recordRows(kind, record, status))}</div>` : ""}
-      <div class="more" id="more-${id}"${open ? "" : " hidden"}>${definitions(detailRows(issue))}</div>
+      <div class="more" id="more-${id}"${open ? "" : " hidden"}>
+        ${definitions([...(record ? recordRows(kind, record, status) : []), ...detailRows(issue)])}
+        ${formMarkup(issue, status) || actionsMarkup({ issue, kind, status })}
+      </div>
     </li>
   `;
+}
+
+// Only where a row could be taken for an ordinary open issue.
+function rowNote(kind, status) {
+  if (status === "changed") return "Sentence changed";
+  if (status !== "settled" || state.issueFilter !== "all") return "";
+  return kind === "decision" ? "Decided" : "Accepted";
+}
+
+function formMarkup(issue, status) {
+  if (status !== "open") return "";
+  if (state.decidingIssueId === issue.id) return decisionForm(issue);
+  return state.suppressingIssueId === issue.id ? suppressionForm(issue) : "";
 }
 
 function detailRows(issue) {
@@ -886,20 +933,26 @@ function suppressionForm(issue) {
   `;
 }
 
-// Opens one row in place, so the rest of the list keeps its focus and scroll position.
+// Opens one row and closes the last one, in place, so the list keeps its focus and anything typed in a form.
 function toggleIssue(button) {
   const id = button.dataset.toggle;
-  const open = !state.expanded.has(id);
-  if (open) state.expanded.add(id);
-  else state.expanded.delete(id);
-  if (open) state.markedIssueId = id;
-  else if (state.markedIssueId === id) state.markedIssueId = null;
-  button.setAttribute("aria-expanded", String(open));
-  const more = document.querySelector(`[id="more-${id}"]`);
-  more.hidden = !open;
-  more.classList.toggle("opening", open);
+  const last = state.openIssueId;
+  const { top } = button.getBoundingClientRect();
+  state.openIssueId = last === id ? null : id;
+  if (last) showIssue(last, false);
+  if (state.openIssueId) showIssue(id, true);
+  // Closing a row above would pull this one away from the pointer.
+  window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: "instant" });
   renderMarks();
   revealMark();
+}
+
+function showIssue(id, open) {
+  document.querySelector(`[data-toggle="${id}"]`)?.setAttribute("aria-expanded", String(open));
+  const more = document.querySelector(`[id="more-${id}"]`);
+  if (!more) return;
+  more.hidden = !open;
+  more.classList.toggle("opening", open);
 }
 
 function focusAction(action, issueId) {
@@ -1040,26 +1093,83 @@ function restoreHistoryRun(index) {
   analyze({ recordHistory: false });
 }
 
-function resetWorkspace({ focus = true } = {}) {
+// Clear, and taking it back
+
+// Clears at once. The old results are only hidden, so Undo brings them back as they were, half-typed forms included.
+function clearSpec() {
   leaveSharedView();
-  state.analysisRequestId += 1; // drops the answer to any run still going
-  setAnalyzing(false);
-  hideStatus();
-  state.report = null;
-  state.sourceSpecText = null;
-  state.preserveSourceForNextRun = false;
-  state.analyzedSpecText = null;
-  state.suppressingIssueId = null;
-  state.decidingIssueId = null;
-  state.expanded = new Set();
-  state.markedIssueId = null;
-  els.titleInput.value = "";
-  els.specInput.value = "";
+  if (els.titleInput.value || els.specInput.value || state.report) {
+    state.cleared = {
+      title: els.titleInput.value,
+      specText: els.specInput.value,
+      scrollTop: els.specInput.scrollTop,
+      strictness: els.strictnessSelect.value,
+      domain: els.domainSelect.value,
+      riskOverlays: selectedRiskOverlays(),
+      run: {
+        report: state.report,
+        sourceSpecText: state.sourceSpecText,
+        analyzedSpecText: state.analyzedSpecText,
+        openIssueId: state.openIssueId,
+      },
+    };
+    state.analysisRequestId += 1; // drops the answer to any run still going
+    setAnalyzing(false);
+    Object.assign(state, { report: null, sourceSpecText: null, analyzedSpecText: null, openIssueId: null, preserveSourceForNextRun: false });
+    els.titleInput.value = "";
+    els.specInput.value = "";
+    holdPlace();
+    renderExampleChoice();
+    renderMarks();
+    renderNoResults();
+    showStatus("Spec cleared.");
+  }
+  focusSpec();
+}
+
+function undoClear() {
+  if (!state.cleared) return;
+  const { title, specText, scrollTop, strictness, domain, riskOverlays, run } = state.cleared;
+  state.cleared = null;
+  Object.assign(state, run);
+  els.titleInput.value = title;
+  els.specInput.value = specText;
+  els.strictnessSelect.value = strictness;
+  els.domainSelect.value = domain;
+  setRiskOverlays(riskOverlays);
+  renderContextButton();
   renderExampleChoice();
+  hideStatus();
+  if (state.report) {
+    els.noResults.hidden = true;
+    els.report.hidden = false;
+    els.details.hidden = false;
+  }
+  releasePlace();
+  renderStale();
   renderMarks();
-  renderNoResults();
-  renderHistory();
-  if (focus) els.specInput.focus();
+  focusSpec();
+  els.specInput.scrollTop = scrollTop;
+  els.specMarks.scrollTop = scrollTop;
+  els.announcer.textContent = "Spec restored.";
+}
+
+// On a touch screen, focus would open the keyboard over the page.
+function focusSpec() {
+  const touch = window.matchMedia?.("(pointer: coarse)").matches;
+  (touch ? els.clearButton : els.specInput).focus({ preventScroll: true });
+}
+
+// Without the results the page is shorter. Keep the room it needs, so the editor stays where it is on the screen.
+function holdPlace() {
+  const needed = els.specForm.getBoundingClientRect().bottom - els.results.getBoundingClientRect().top;
+  els.results.style.minHeight = needed > 320 ? `${needed}px` : "";
+  els.main.style.minHeight = `${window.innerHeight - els.main.getBoundingClientRect().top}px`;
+}
+
+function releasePlace() {
+  els.results.style.minHeight = "";
+  els.main.style.minHeight = "";
 }
 
 // Fixing an issue
@@ -1073,7 +1183,7 @@ function applyIssueFix(issueId) {
   const questions = issue.to_answer || [];
   const missing = questions.filter((line) => !els.specInput.value.includes(line));
   if (missing.length) els.specInput.value = withDecisions(els.specInput.value, missing);
-  state.markedIssueId = issueId;
+  state.openIssueId = issueId;
   onSpecInput();
   selectQuestion(questions[0], issue);
   toast(questions.length ? "Type your answer over the selected text, then press Analyze." : "Type the answer here, then press Analyze.");
@@ -1118,6 +1228,7 @@ function openForm(field, issueId) {
   state.decidingIssueId = null;
   state.suppressingIssueId = null;
   state[field] = issueId;
+  state.openIssueId = issueId;
   renderIssues();
   els.issuesList.querySelector(".settle textarea")?.focus();
 }
@@ -1132,6 +1243,7 @@ function closeForm(issueId) {
 
 // The row has left the list or changed, so focus moves to the heading above it.
 function afterRecordChange() {
+  keepOneOpen();
   renderReport();
   els.issuesHeading.focus({ preventScroll: true });
 }
@@ -1609,7 +1721,11 @@ document.body.addEventListener("keydown", (event) => {
   else runPrimaryAction();
 });
 
-els.clearButton.addEventListener("click", () => resetWorkspace());
+els.clearButton.addEventListener("click", clearSpec);
+els.editorStatus.addEventListener("click", (event) => {
+  if (event.target.closest("[data-undo]")) undoClear();
+});
+els.titleInput.addEventListener("input", onTitleInput);
 els.contextButton.addEventListener("click", toggleContext);
 els.strictnessSelect.addEventListener("change", onSettingChange);
 els.domainSelect.addEventListener("change", onSettingChange);
@@ -1633,7 +1749,9 @@ els.exampleSelect.addEventListener("change", () => {
 
 els.issueFilter.addEventListener("change", () => {
   state.issueFilter = els.issueFilter.value;
+  keepOneOpen();
   renderIssues();
+  renderMarks();
 });
 
 function handleIssueClick(event) {

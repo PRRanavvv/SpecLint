@@ -21,7 +21,7 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/static/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/static/styles.css?v=first-screen-3" />
+    <link rel="stylesheet" href="/static/styles.css?v=first-screen-5" />
   </head>
   <body>
     <a class="skip" href="#results">Skip to results</a>
@@ -100,9 +100,11 @@
           <div id="report" hidden>
             <div class="verdict">
               <p class="score"><span id="scoreValue"></span><span class="hidden-label"> out of 100</span></p>
+              <p id="settledText" class="settled" hidden></p>
               <div>
                 <h2 id="verdictText"></h2>
                 <p id="summaryText"></p>
+                <p id="settledHint" hidden></p>
               </div>
             </div>
             <div id="ledger" class="ledger"></div>
@@ -166,6 +168,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="announcer" class="hidden-label" role="status" aria-live="polite"></div>
     <script src="/static/config.js"></script>
-    <script src="/static/app.js?v=first-screen-3" type="module"></script>
+    <script src="/static/app.js?v=first-screen-5" type="module"></script>
   </body>
 </html>

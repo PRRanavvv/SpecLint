@@ -23,15 +23,63 @@ def rows(html):
 # Issues
 
 
-def test_every_open_issue_shows_its_three_actions_and_one_stands_out():
+def shown(row):
+    """What a row shows without being opened, and what opening it adds."""
+    body = re.search(r'<div class="more[^"]*" id="more-[^"]*"( hidden)?>(.*)', row, re.S)
+    return row[: body.start()], body.group(2), not body.group(1)
+
+
+def buttons(html):
+    return re.findall(r">(\w+)</button>", html)
+
+
+def test_only_the_open_issue_shows_its_actions_and_one_stands_out():
     issues = rows(run(START + LIST)["html"])
     assert len(issues) == len(REPORT["issues"])
-    for issue in issues:
-        actions = re.search(r'<div class="actions">(.*?)</div>', issue, re.S).group(1)
-        assert re.findall(r">(\w+)</button>", actions) == ["Fix", "Decide", "Accept"]
-        assert actions.count("btn-main") == 1 and re.search(r"btn-main[^>]*>Fix<", actions)
-    hidden_until_hover = re.search(r":hover[^{]*\.actions|\.actions[^{]*\{[^}]*(?:opacity: 0|visibility: hidden|pointer-events: none)", STYLES)
-    assert not hidden_until_hover
+    for number, issue in enumerate(issues):
+        closed, body, is_open = shown(issue)
+        assert is_open == (number == 0)
+        assert "data-action" not in closed  # nothing to press but the row itself
+        assert buttons(body) == ["Fix", "Decide", "Accept"]
+        assert body.count("btn-main") == 1 and re.search(r"btn-main[^>]*>Fix<", body)
+
+
+def test_a_closed_row_shows_severity_title_and_quote_inside_one_button():
+    _, second, *_ = rows(run(START + LIST)["html"])
+    row = re.search(r'<button class="issue-row"[^>]*aria-expanded="false"[^>]*>(.*?)</button>', second, re.S).group(1)
+    issue = REPORT["issues"][1]
+    for text in (issue["severity"].capitalize(), issue["title"], issue["evidence_quotes"][0]):
+        assert text.replace("'", "&#39;") in row
+
+
+def test_nothing_in_the_issue_list_waits_for_a_mouse():
+    for rule in re.findall(r"[^{}]*:hover[^{]*\{[^}]*\}", STYLES):
+        assert not re.search(r"display|visibility|opacity|height", rule), rule
+
+
+PRESS = "const press = (id) => toggleIssue({ dataset: { toggle: id }, getBoundingClientRect: () => ({ top: 0 }) }); const ids = state.report.issues.map((issue) => issue.id); const opened = () => { renderIssues(); return [...els.issuesList.innerHTML.matchAll(/aria-expanded=\"true\"[^>]*data-toggle=\"(\\w+)\"/g)].map((match) => match[1]); };"
+
+
+def test_one_issue_is_open_at_a_time():
+    out = run(START + PRESS + "out.ids = ids; press(ids[1]); out.second = opened(); out.mark = els.specMarks.innerHTML; press(ids[1]); out.none = opened();")
+    assert out["second"] == [out["ids"][1]] and out["none"] == []
+    assert REPORT["issues"][1]["evidence_quotes"][0] in re.search(r"<mark[^>]*>(.*?)</mark>", out["mark"]).group(1).replace("&#39;", "'")
+
+
+def test_something_worth_checking_shares_the_one_open_place():
+    extra = {**ISSUE, "id": "issue_aaaaaaaaaa", "title": "Maybe vague", "severity": "low", "to_answer": []}
+    out = run(START + PRESS + "press('issue_aaaaaaaaaa'); out.main = opened(); out.worth = els.worthList.innerHTML;", {"POST /api/analyze": {"body": {**REPORT, "worth_checking": [extra]}}})
+    assert out["main"] == [] and 'aria-expanded="true"' in out["worth"]
+
+
+def test_the_next_issue_opens_when_one_is_decided():
+    out = run(START + PRESS + "out.ids = ids; state.decisions[ids[0]] = { status: 'decided', decisionNote: 'Yes', owner: 'Sam' }; afterRecordChange(); out.opened = opened();")
+    assert out["opened"] == [out["ids"][1]]
+
+
+def test_a_form_takes_the_place_of_the_actions():
+    first = rows(run(START + "openForm('decidingIssueId', state.report.issues[0].id);" + LIST)["html"])[0]
+    assert buttons(first) == ["Cancel"] and "Save decision" in first
 
 
 def test_the_worst_issue_is_open_and_its_sentence_is_marked():
@@ -52,11 +100,11 @@ def test_marks_follow_the_text_and_never_become_html():
 @pytest.mark.parametrize("kind", ["decisions", "suppressions"])
 def test_a_settled_issue_can_be_reopened(kind):
     replies = {f"GET /api/{kind}": {"body": [record(kind)]}}
-    shown = "decided" if kind == "decisions" else "accepted"
-    out = run(START + f"out.open = rowsShown('action').length; state.issueFilter = '{shown}'; renderReport(); {LIST}", replies)
+    name = "decided" if kind == "decisions" else "accepted"
+    out = run(START + f"out.open = rowsShown('action').length; state.issueFilter = '{name}'; renderReport(); {LIST}", replies)
     assert out["open"] == len(REPORT["issues"]) - 1
     [settled] = rows(out["html"])
-    assert re.findall(r">(\w+)</button>", settled) == ["Reopen"]
+    assert buttons(settled) == ["Reopen"]
     assert "Priya Private" in settled and "Ask first" in settled
 
 
@@ -64,7 +112,7 @@ def test_a_changed_decision_is_open_and_first():
     replies = {"GET /api/decisions": {"body": [record("decisions", issue_id=REPORT["issues"][-1]["id"], status="pending_review")]}}
     issues = rows(run(START + LIST, replies)["html"])
     assert len(issues) == len(REPORT["issues"])
-    assert re.findall(r">(\w+)</button>", issues[0]) == ["Reconfirm", "Reopen"]
+    assert buttons(issues[0]) == ["Reconfirm", "Reopen"]
 
 
 # Fix
@@ -149,7 +197,7 @@ def test_editing_marks_the_results_as_older_without_changing_them():
 
 
 def test_clearing_shows_what_to_do_next():
-    out = run(START + "resetWorkspace(); out.report = els.report.hidden; out.empty = els.noResults.hidden;")
+    out = run(START + "clearSpec(); out.report = els.report.hidden; out.empty = els.noResults.hidden;")
     assert (out["report"], out["empty"]) == (True, False)
 
 
@@ -244,7 +292,7 @@ def test_a_new_question_joins_the_decisions_section_wherever_it_is():
 
 
 def test_an_answer_that_arrives_after_clearing_is_dropped():
-    out = run("els.specInput.value = 'Tutors can delete any worksheet.'; const running = analyze(); resetWorkspace(); await running; out.report = state.report; out.shown = !els.report.hidden;")
+    out = run("els.specInput.value = 'Tutors can delete any worksheet.'; const running = analyze(); clearSpec(); await running; out.report = state.report; out.shown = !els.report.hidden;")
     assert out["report"] is None and not out["shown"]
 
 
@@ -263,3 +311,85 @@ def test_the_decision_form_asks_its_question_once():
     out = run(START + "openForm('decidingIssueId', state.report.issues[0].id);" + LIST)
     first = rows(out["html"])[0]
     assert "decision-form" in first and first.count(REPORT["issues"][0]["test_prompt"].replace("'", "&#39;")) == 1
+
+
+# Clear, and taking it back
+
+LOOK = "const look = () => JSON.stringify([els.titleInput.value, els.specInput.value, els.strictnessSelect.value, els.domainSelect.value, state.report?.score ?? null, state.openIssueId, els.report.hidden, els.staleNote.hidden, els.specMarks.innerHTML]);"
+CLEARED = START + LOOK + "els.titleInput.value = 'My title'; els.specInput.value += ' One more line.'; onSpecInput(); const before = look(); clearSpec();"
+
+
+def test_clearing_happens_at_once_and_offers_undo():
+    out = run(CLEARED + "out.text = [els.titleInput.value, els.specInput.value]; out.report = els.report.hidden; out.status = els.editorStatus.innerHTML; out.hidden = els.editorStatus.hidden;")
+    assert out["text"] == ["", ""] and out["report"] is True and out["hidden"] is False
+    assert re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", out["status"])).strip() == "Spec cleared. Undo"
+    assert "confirm(" not in SCRIPT
+
+
+def test_undo_brings_back_title_text_settings_and_results():
+    out = run(CLEARED + "els.strictnessSelect.value = 'ruthless'; els.domainSelect.value = 'health'; onSettingChange(); undoClear(); out.same = look() === before; out.status = els.editorStatus.hidden;")
+    assert out == {"same": True, "status": True}
+
+
+def test_undo_goes_away_with_the_next_edit():
+    for edit in ("els.specInput.value = 'T'; onSpecInput();", "els.titleInput.value = 'T'; onTitleInput();"):
+        out = run(CLEARED + edit + "out.hidden = els.editorStatus.hidden; undoClear(); out.report = state.report;")
+        assert out["hidden"] is True and out["report"] is None
+
+
+def test_undo_goes_away_with_the_next_analysis():
+    out = run(CLEARED + "els.specInput.value = 'Tutors can delete any worksheet.'; await analyze(); out.hidden = els.editorStatus.hidden; undoClear(); out.text = els.specInput.value;")
+    assert out == {"hidden": True, "text": "Tutors can delete any worksheet."}
+
+
+def test_pressing_analyze_or_clear_on_an_empty_editor_keeps_undo():
+    out = run(CLEARED + "await analyze(); out.status = els.editorStatus.innerHTML; clearSpec(); undoClear(); out.same = look() === before;")
+    assert "Nothing to analyze yet" in out["status"] and "Undo" in out["status"] and out["same"]
+
+
+def test_clearing_an_empty_page_offers_nothing_to_undo():
+    out = run(CLEARED + "els.specInput.value = 'T'; onSpecInput(); els.specInput.value = ''; onSpecInput(); clearSpec(); out.hidden = els.editorStatus.hidden;")
+    assert out["hidden"] is True
+
+
+# Decisions beside the score
+
+SETTLED = "out.score = els.scoreValue.textContent; out.settled = els.settledText.hidden ? '' : els.settledText.innerHTML; out.hint = els.settledHint.hidden ? '' : els.settledHint.textContent;"
+HINT = "Add the answer to the spec to raise the score."
+
+
+def test_a_decision_shows_beside_the_score_without_changing_it():
+    plain = run(START + SETTLED)
+    assert (plain["settled"], plain["hint"]) == ("", "")
+    decided = run(START + SETTLED, {"GET /api/decisions": {"body": [record("decisions")]}})
+    assert decided["score"] == plain["score"] == str(REPORT["score"])
+    assert "1 decided" in decided["settled"] and "accepted" not in decided["settled"] and decided["hint"] == HINT
+
+
+def test_accepted_risks_are_counted_on_their_own():
+    other = record("suppressions", issue_id=REPORT["issues"][1]["id"])
+    out = run(START + SETTLED, {"GET /api/decisions": {"body": [record("decisions")]}, "GET /api/suppressions": {"body": [other]}})
+    assert "1 decided" in out["settled"] and "1 accepted" in out["settled"] and out["hint"] == HINT
+
+
+def test_how_to_raise_the_score_is_said_once():
+    assert PAGE.count(HINT) + SCRIPT.count(HINT) == 1
+    out = run(START + "for (const issue of state.report.issues) state.decisions[issue.id] = { status: 'decided', decisionNote: 'Yes', owner: 'Sam' }; renderReport(); out.html = els.issuesList.innerHTML; out.rubric = els.rubricText.textContent;")
+    assert "raise" not in out["html"] + out["rubric"]
+
+
+def test_a_decision_waiting_for_review_is_not_counted_as_decided():
+    out = run(START + SETTLED, {"GET /api/decisions": {"body": [record("decisions", status="pending_review")]}})
+    assert out["settled"] == ""
+
+
+def test_a_shared_report_shows_the_count_but_does_not_ask_for_edits():
+    saved = {REPORT["issues"][0]["id"]: {"status": "decided", "decisionNote": "Yes", "owner": "Sam"}}
+    out = run(SETTLED, hash=shared({"report": REPORT, "spec": SPEC, "decisions": saved}))
+    assert "1 decided" in out["settled"] and out["hint"] == ""
+
+
+@pytest.mark.parametrize(("name", "says"), [("all", "Decided"), ("action", None)])
+def test_a_settled_row_says_so_where_it_sits_among_open_ones(name, says):
+    issues = rows(run(START + f"state.issueFilter = '{name}'; renderReport();" + LIST, {"GET /api/decisions": {"body": [record("decisions")]}})["html"])
+    assert [("Decided" in shown(issue)[0]) for issue in issues] == ([False] * (len(issues) - 1) + [bool(says)])

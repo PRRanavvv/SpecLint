@@ -43,7 +43,7 @@ async function fetch(url, options = {}) {
   return { ok: status < 400, status, json: async () => structuredClone(body) };
 }
 
-const window = { localStorage, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: () => 0, clearTimeout() {}, cancelAnimationFrame() {}, requestAnimationFrame() {} };
+const window = { localStorage, matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: () => 0, clearTimeout() {}, cancelAnimationFrame() {}, requestAnimationFrame() {}, scrollBy() {} };
 const context = vm.createContext({
   window, localStorage, fetch, crypto: webcrypto, console, URL, Blob, TextEncoder, TextDecoder, btoa, atob, performance, setTimeout,
   document: { querySelector: find, querySelectorAll: () => [], body: element("body"), documentElement: element("html"), createElement: element },
