@@ -146,6 +146,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .marks mark { border-radius: 2px 2px 0 0; background: var(--tint); box-shadow: 0 2px 0 var(--severity); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .title:focus-visible, .spec-text:focus-visible { outline-offset: -2px; }
 .status { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line-strong); background: var(--ground); }
+.status p { flex: 1 1 200px; min-width: 0; }
+.status .btn { flex: none; }
 .status strong { display: block; font-weight: 600; }
 .foot { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .foot p { flex: 1; color: var(--muted); }
@@ -332,10 +334,12 @@ a { color: inherit; text-underline-offset: 3px; }
 }
 
 @media (max-width: 599px) {
+  .verdict .wide { display: none; }
   .editor { height: 560px; }
   .controls { grid-template-columns: 1fr 1fr; padding: 12px; }
   .title, .foot, .status, .context { padding: 12px; }
-  .foot { flex-wrap: wrap; }
+  .foot, .status { flex-wrap: wrap; }
+  .status p:has(~ .btn ~ .btn) { flex-basis: 100%; }
   .foot p { flex: 1 0 100%; }
   .btn-run { flex: 1; }
   .spec-text { padding: 12px; font-size: 16px; line-height: 26px; }
