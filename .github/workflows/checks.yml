@@ -11,9 +11,10 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
+# Ubuntu is fixed because newer releases don't offer the Python version in .python-version.
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -28,7 +29,7 @@ jobs:
 
   # Together the three parts run every test once. The rewrite tests take most of the time, so they get two of them.
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
