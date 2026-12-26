@@ -59,22 +59,23 @@ def test_netlify_is_gone():
 # How links to the page look
 
 
-def meta():
-    return dict(re.findall(r'<meta (?:property|name)="([^"]+)" content="([^"]*)"', PAGE))
+def meta(page):
+    return dict(re.findall(r'<meta (?:property|name)="([^"]+)" content="([^"]*)"', page))
 
 
-def test_a_link_to_the_page_has_a_title_a_text_and_a_picture():
-    found = meta()
+@pytest.mark.parametrize("page", [LANDING, PAGE], ids=["landing", "tool"])
+def test_a_link_to_a_page_has_a_title_a_text_and_a_picture(page):
+    found = meta(page)
     assert found["og:type"] == "website" and found["twitter:card"] == "summary_large_image"
-    assert found["og:title"] == re.search("<title>(.*?)</title>", PAGE).group(1) and found["og:description"] == found["description"]
-    assert found["og:image:alt"]
+    assert found["og:title"] == re.search("<title>(.*?)</title>", page).group(1) and found["og:description"] == found["description"]
+    assert found["og:image:alt"] == meta(LANDING)["og:image:alt"]  # both show the same picture
     picture = (STATIC_PATH / "share.png").read_bytes()
     size = [int.from_bytes(picture[at : at + 4], "big") for at in (16, 20)]
     assert picture[:4] == b"\x89PNG" and size == [1200, 630] == [int(found["og:image:width"]), int(found["og:image:height"])]
 
 
 def copy_of_the_site(folder):
-    for name in ("index.html", "config.js"):
+    for name in ("landing.html", "index.html", "config.js"):
         (folder / name).write_bytes((STATIC_PATH / name).read_bytes())
     (folder / "README.md").write_bytes((ROOT / "README.md").read_bytes())
     return folder
@@ -84,23 +85,25 @@ def test_both_addresses_are_set_with_one_command_and_can_be_changed(tmp_path):
     site = copy_of_the_site(tmp_path)
     for name in ("first", "second"):
         set_addresses(f"https://{name}.example/", f"https://{name}-api.example/", site, site / "README.md")
-        page, config = ((site / file).read_text(encoding="utf-8") for file in ("index.html", "config.js"))
-        assert f'property="og:url" content="https://{name}.example/"' in page
-        assert f'property="og:image" content="https://{name}.example/static/share.png"' in page
+        landing, tool, config = ((site / file).read_text(encoding="utf-8") for file in ("landing.html", "index.html", "config.js"))
+        assert (meta(landing)["og:url"], meta(tool)["og:url"]) == (f"https://{name}.example/", f"https://{name}.example/app")
+        for page in (landing, tool):
+            assert meta(page)["og:image"] == f"https://{name}.example/static/share.png"
         assert f"\nDemo: https://{name}.example\n" in (site / "README.md").read_text(encoding="utf-8")
         assert json.loads(re.search(r"\{.*\}", config, re.S).group(0)) == {"apiBaseUrl": f"https://{name}-api.example"}
-    assert "first.example" not in page and "first-api" not in config
+    assert "first.example" not in landing + tool and "first-api" not in config
 
 
 @pytest.mark.parametrize("address", ["speclint.example", "http://speclint.example", "https://speclint.example/app", "https://a.example\"><script>", ""])
 def test_an_address_that_would_not_work_is_refused(tmp_path, address):
     site = copy_of_the_site(tmp_path)
-    before = (site / "index.html").read_bytes()
+    before = [path.read_bytes() for path in sorted(site.iterdir())]
     with pytest.raises(ValueError):
         set_addresses(address, "https://api.example", site, site / "README.md")
-    assert (site / "index.html").read_bytes() == before
+    assert [path.read_bytes() for path in sorted(site.iterdir())] == before
 
 
-def test_the_page_and_its_picture_name_the_same_site():
-    found = meta()
-    assert found["og:image"] == f"{found['og:url']}static/share.png"
+def test_the_pages_and_their_picture_name_the_same_site():
+    landing, tool = meta(LANDING), meta(PAGE)
+    assert tool["og:url"] == f"{landing['og:url']}app"
+    assert landing["og:image"] == tool["og:image"] == f"{landing['og:url']}static/share.png"
