@@ -310,7 +310,7 @@ def test_the_summary_does_not_pin_every_gap_on_one_thing():
 def test_the_decision_form_asks_its_question_once():
     out = run(START + "openForm('decidingIssueId', state.report.issues[0].id);" + LIST)
     first = rows(out["html"])[0]
-    assert "decision-form" in first and first.count(REPORT["issues"][0]["test_prompt"].replace("'", "&#39;")) == 1
+    assert "decision-form" in first and first.count(REPORT["issues"][0]["to_decide"].replace("'", "&#39;")) == 1
 
 
 # Clear, and taking it back
@@ -393,3 +393,36 @@ def test_a_shared_report_shows_the_count_but_does_not_ask_for_edits():
 def test_a_settled_row_says_so_where_it_sits_among_open_ones(name, says):
     issues = rows(run(START + f"state.issueFilter = '{name}'; renderReport();" + LIST, {"GET /api/decisions": {"body": [record("decisions")]}})["html"])
     assert [("Decided" in shown(issue)[0]) for issue in issues] == ([False] * (len(issues) - 1) + [bool(says)])
+
+
+# What the summary says once something is settled
+
+LEFT = """
+    const make = (severity, index) => ({ ...state.report.issues[0], id: `issue_000000000${index}`, severity });
+    state.report.issues = SEVERITIES_HERE.map(make);
+    for (const index of SETTLED_HERE) state.decisions[`issue_000000000${index}`] = { status: "decided", decisionNote: "Yes", owner: "Sam" };
+    renderReport();
+    out.summary = els.summaryText.textContent;
+"""
+
+
+@pytest.mark.parametrize(
+    ("severities", "settled", "says"),
+    [
+        (["high", "medium", "low"], [], REPORT["summary"]),
+        (["high", "medium", "low"], [0], "The serious gap is settled. 2 smaller issues still open."),
+        (["critical", "high", "low"], [0, 1], "The serious gaps are settled. 1 smaller issue still open."),
+        (["critical", "high", "low"], [0], "1 serious gap still open."),
+        (["medium", "low"], [0], "1 issue still open."),
+        (["high", "low"], [0, 1], "Every issue is decided or accepted. The spec itself still has the gaps."),
+    ],
+)
+def test_the_summary_counts_what_is_left(severities, settled, says):
+    out = run(START + LEFT.replace("SEVERITIES_HERE", json.dumps(severities)).replace("SETTLED_HERE", json.dumps(settled)))
+    assert out["summary"] == says
+
+
+def test_an_issue_asks_for_its_decision_in_one_row():
+    body = shown(rows(run(START + LIST)["html"])[0])[1]
+    assert re.findall(r"<dt>(.*?)</dt>", body) == ["Why", "To decide"]
+    assert body.count("Fix") == 2  # the button and its label

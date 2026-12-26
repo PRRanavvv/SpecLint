@@ -34,6 +34,7 @@ class Conflict:
     second: Clause
     sure: bool
     reason: str
+    kind: str = ""  # who, allowed, kept, time, limit or fee
 
 
 def find_conflicts(clauses: list[Clause]) -> list[Conflict]:
@@ -126,7 +127,7 @@ def _opposite(first: Clause, second: Clause) -> Conflict | None:
         return None
     narrower = bool(thing.modifiers - banned.modifiers or (thing.owned and not banned.owned) or allowed.actor_note or allowed.condition and not DEADLINE.match(allowed.condition))
     sure = overlap is True and not narrower
-    return Conflict(first, second, sure, "One rule allows this action and the other forbids it.")
+    return Conflict(first, second, sure, "One rule allows this action and the other forbids it.", "allowed")
 
 
 def _action(clause: Clause) -> tuple[str, str | None]:
@@ -169,7 +170,7 @@ def _exclusive(first: Clause, second: Clause) -> Conflict | None:
     limits, wider = _restriction(only), " ".join((other.tail, other.condition)).strip()
     sure = not allowed & VAGUE_GROUPS and (limits == _restriction(other) or not limits and not NARROWS.search(wider))
     names = " or ".join(actor.label for actor in only.actors)
-    return Conflict(first, second, sure, f"One rule limits this action to the {names}, and the other also allows the {outsiders[0].label}.")
+    return Conflict(first, second, sure, f"One rule limits this action to the {names}, and the other also allows the {outsiders[0].label}.", "who")
 
 
 FREE = re.compile(r"\b(?:free of charge|for free|at no (?:extra |additional )?(?:cost|charge)|without (?:any |an? |paying )?(?:\w+ )?(?:fee|charge|cost)|(?:is|are|always|stays?) free)\b(?! to\b)", re.I)
@@ -195,7 +196,7 @@ def _free_and_charged(clauses: list[Clause]) -> list[Conflict]:
                 continue
             limited = re.search(r"\b(?:within|until|for (?!free)|over|under|if|when|before|after|up to|first)\b", _whole(gift), re.I)
             first, second = sorted((gift, fee), key=lambda clause: clause.statement)
-            found.append(Conflict(first, second, bool(ALWAYS.search(_whole(fee)) or not limited), "One rule makes this free, and the other charges for it."))
+            found.append(Conflict(first, second, bool(ALWAYS.search(_whole(fee)) or not limited), "One rule makes this free, and the other charges for it.", "fee"))
     return found[:1]
 
 
@@ -239,7 +240,7 @@ def _keeps_and_deletes(first: Clause, second: Clause) -> Conflict | None:
     start = SAME_EVENT.match(deleted[1])
     if not start or start.group(1) and start.group(1) not in keep.object.modifiers | delete.object.modifiers | {"deleted", "removed"}:
         return None
-    return Conflict(first, second, deleted[0] < kept[0], "One rule keeps this data for longer than the other rule allows.")
+    return Conflict(first, second, deleted[0] < kept[0], "One rule keeps this data for longer than the other rule allows.", "kept")
 
 
 def _different_time(first: Clause, second: Clause) -> Conflict | None:
@@ -253,7 +254,7 @@ def _different_time(first: Clause, second: Clause) -> Conflict | None:
     one, two = _duration(first), _duration(second)
     if not one or not two or one[1] != two[1] or one[0] == two[0]:
         return None
-    return Conflict(first, second, True, "The two rules give different times for the same thing.")
+    return Conflict(first, second, True, "The two rules give different times for the same thing.", "time")
 
 
 def _size_limit(clause: Clause) -> tuple[str, str, float, frozenset[str]] | None:
@@ -277,11 +278,11 @@ def _different_limit(first: Clause, second: Clause) -> Conflict | None:
     reason = "The two rules set different limits for the same thing."
     one, two = _size_limit(first), _size_limit(second)
     if one and two and one[:2] == two[:2] and one[3] == two[3] and one[2] != two[2]:
-        return Conflict(first, second, True, reason)
+        return Conflict(first, second, True, reason, "limit")
     if (
         first.object and second.object and first.object.limit and second.object.limit and first.object.limit != second.object.limit
         and first.verb == second.verb and first.negative == second.negative and first.object.label == second.object.label
         and first.tail.lower() == second.tail.lower() and people[0] == people[1]
     ):
-        return Conflict(first, second, True, reason)
+        return Conflict(first, second, True, reason, "limit")
     return None

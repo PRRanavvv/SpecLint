@@ -1,8 +1,12 @@
 """Generated acceptance tests must read like something a person wrote, or quote the spec."""
 
+import re
+
 import pytest
 
 from backend.app.analyzer import analyze_spec
+from backend.app.text_utils import issue_id, same_rule
+from tests.corpus.evaluate import load_specs, run_spec
 
 
 def _tests(text, title="Check"):
@@ -151,5 +155,50 @@ def test_an_instruction_becomes_a_result(text, outcome):
     ("Accountants can pay an invoice.", "What happens if the invoice can't be paid?"),
 ])
 def test_the_failure_question_sounds_natural(text, question):
-    issue = next(issue for issue in analyze_spec("Check", text).issues if issue.title == "Failure behavior is not specified")
-    assert issue.test_prompt == question
+    issue = next(issue for issue in analyze_spec("Check", text).issues if issue.rule == "failure")
+    assert issue.to_decide.startswith(question)
+
+
+# Issue titles name the problem in this spec
+
+
+@pytest.mark.parametrize(
+    ("text", "rule", "title"),
+    [
+        ("Editors can publish an article. The page should load quickly.", "vague", "'quickly' can't be tested"),
+        ("Admins can transfer ownership to another member.", "consent", "The new owner may not have agreed"),
+        ("Admins can transfer ownership to another member.", "failure", "No one says what happens if the transfer fails"),
+        ("Clerks can adjust the stock count.", "failure", "No one says what happens if the stock count can't be adjusted"),
+        ("Tenants can book a parking space.", "lifecycle", "No one says how a booking ends"),
+        ("Users can delete their account. All their data is removed.", "account_deletion", "An account could be deleted by mistake"),
+        ("Members can export invoices. Only accountants can export invoices.", "contradiction", "Two rules disagree on who can export invoices"),
+        ("Riders can cancel a trip for free. A fee is charged for every cancelled trip.", "contradiction", "Two rules disagree on whether there is a fee"),
+        ("Users can export customer data.", "permission", "No limit on who can export customer data"),
+    ],
+)
+def test_the_title_names_the_problem(text, rule, title):
+    assert [issue.title for issue in analyze_spec("Check", text).issues if issue.rule == rule] == [title]
+
+
+def test_no_title_in_the_corpus_talks_about_the_checker():
+    for spec in load_specs():
+        report = run_spec(spec).report
+        for issue in [*report.issues, *report.worth_checking] if report else []:
+            assert not re.search(r"underspecified|unstated|incomplete|undefined|unspecified|\bNone\b", issue.title), issue.title
+            assert issue.title[0] in "'" or issue.title[0].isupper()
+            assert len(issue.title) <= 110 and not issue.title.endswith(".")
+            assert "?" in issue.to_decide, issue.title
+
+
+def test_an_issue_keeps_the_mark_of_its_rule_when_the_sentence_changes():
+    first, second = (
+        {issue.rule: issue.id for issue in analyze_spec("Check", f"Editors can publish an article. The page should be {words}.").issues}
+        for words in ("simple", "simple and quick")
+    )
+    assert first["vague"] != second["vague"] and same_rule(first["vague"], second["vague"])
+    assert not same_rule(first["vague"], first["failure"])
+
+
+def test_every_rule_has_its_own_mark():
+    rules = {issue.rule for spec in load_specs() if (report := run_spec(spec).report) for issue in report.issues + report.worth_checking}
+    assert len({issue_id(rule, "")[:10] for rule in rules}) == len(rules) > 20

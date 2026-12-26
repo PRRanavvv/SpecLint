@@ -8,7 +8,7 @@ from backend.app.analyzer import analyze_spec
 
 
 def titles(report):
-    return {issue.title for issue in report.issues}
+    return {issue.rule for issue in report.issues}
 
 
 def requirements(report):
@@ -39,13 +39,13 @@ def test_nested_bullets_inherit_their_lead_in(lead_in):
     report = analyze_spec("Admin", f"{lead_in}\n  - invite members\n  - remove members from the workspace")
     assert {"invite", "remove"} <= set(report.intent.actions)
     assert report.reading.actor == "admin"
-    assert "Actor is missing" not in titles(report)
+    assert "actor" not in titles(report)
     assert len(report.traceability) == 2
 
 
 def test_negative_lead_in_makes_negative_rules():
     report = analyze_spec("Guests", "Guests cannot:\n- delete projects\n- export reports\n\nGuests can export reports.")
-    issue = next(issue for issue in report.issues if issue.title == "Two rules contradict each other")
+    issue = next(issue for issue in report.issues if issue.rule == "contradiction")
     assert issue.evidence_quotes == ["export reports", "Guests can export reports."]
 
 
@@ -74,7 +74,7 @@ def test_given_when_then_becomes_its_own_acceptance_test():
 
 def test_out_of_scope_items_are_not_linted():
     report = analyze_spec("Calendar", "Members can add an event.\n\n## Out of scope\n- Fast search\n- Deleting events")
-    assert "Unverifiable language needs a measurable target" not in titles(report)
+    assert "vague" not in titles(report)
     assert len(report.traceability) == 1
 
 
@@ -121,19 +121,19 @@ def test_missing_object_is_critical_only_when_the_verb_needs_one():
 ])
 def test_words_inside_other_words_do_not_trigger_rules(spec):
     report = analyze_spec("Words", spec)
-    assert "Unverifiable language needs a measurable target" not in titles(report)
+    assert "vague" not in titles(report)
     assert "connect" not in report.intent.actions
 
 
 def test_evidence_uses_the_sentence_with_the_whole_word():
     report = analyze_spec("Menu", "Guests can view the breakfast menu. The menu page should be fast.")
-    issue = next(issue for issue in report.issues if issue.title.startswith("Unverifiable"))
+    issue = next(issue for issue in report.issues if issue.rule == "vague")
     assert issue.evidence == "The menu page should be fast."
 
 
 def test_a_measured_claim_is_not_vague():
     report = analyze_spec("Speed", "Guests can view the menu. The menu page should be fast: it loads within 2 seconds.")
-    assert "Unverifiable language needs a measurable target" not in titles(report)
+    assert "vague" not in titles(report)
 
 
 # Contradictions
@@ -148,7 +148,7 @@ def test_a_measured_claim_is_not_vague():
     "Every member can comment. Members can only comment 5 times per hour.",
 ])
 def test_compatible_rules_are_not_contradictions(spec):
-    assert "Two rules contradict each other" not in titles(analyze_spec("Rules", spec))
+    assert "contradiction" not in titles(analyze_spec("Rules", spec))
 
 
 @pytest.mark.parametrize(("spec", "first", "second"), [
@@ -159,7 +159,7 @@ def test_compatible_rules_are_not_contradictions(spec):
     ("Users can upload images of up to 5 MB. The maximum image size is 2 MB.", "5 MB", "2 MB"),
 ])
 def test_contradictions_quote_both_sentences(spec, first, second):
-    issue = next(i for i in analyze_spec("Rules", spec).issues if i.title == "Two rules contradict each other")
+    issue = next(i for i in analyze_spec("Rules", spec).issues if i.rule == "contradiction")
     assert first in issue.evidence_quotes[0] and second in issue.evidence_quotes[1]
     assert issue.severity == "critical"
 
@@ -169,7 +169,7 @@ def test_contradictions_quote_both_sentences(spec, first, second):
 
 def test_unsure_findings_are_separate_and_cost_nothing():
     report = analyze_spec("Sorting", "Shoppers can sort products. Shoppers can sort by price. The list shows a quick filter bar. If loading fails, an error is shown.")
-    assert [issue.title for issue in report.worth_checking] == ["Unverifiable language needs a measurable target"]
+    assert [issue.rule for issue in report.worth_checking] == ["vague"]
     assert not report.issues
     assert (report.score, report.verdict) == (100, "compiles")
 
@@ -243,7 +243,7 @@ def test_test_names_are_not_repeated():
 
 def test_an_unmet_precondition_is_not_a_failure_path():
     report = analyze_spec("Joining", "Admins can invite people to a project. If they don't have an account, they sign up first.")
-    assert "Failure behavior is not specified" in {issue.title for issue in report.issues}
+    assert "failure" in {issue.rule for issue in report.issues}
 
 
 @pytest.mark.parametrize("spec", [
@@ -251,7 +251,7 @@ def test_an_unmet_precondition_is_not_a_failure_path():
     "Guests can change a reservation until 6 hours before arrival. Guests cannot change reservations.",
 ])
 def test_event_based_times_and_flat_bans_are_compared(spec):
-    assert "Two rules contradict each other" in titles(analyze_spec("Rules", spec))
+    assert "contradiction" in titles(analyze_spec("Rules", spec))
 
 
 @pytest.mark.parametrize("spec", [
@@ -259,7 +259,7 @@ def test_event_based_times_and_flat_bans_are_compared(spec):
     "Archived chats are kept for 60 days. Archived chats are deleted 7 days after the workspace is closed.",
 ])
 def test_times_with_another_starting_point_are_not_contradictions(spec):
-    assert "Two rules contradict each other" not in titles(analyze_spec("Rules", spec))
+    assert "contradiction" not in titles(analyze_spec("Rules", spec))
 
 
 @pytest.mark.parametrize("spec, object_", [
@@ -272,23 +272,23 @@ def test_the_thing_given_is_the_object_not_the_receiver(spec, object_):
 
 
 def test_must_be_approved_is_not_a_data_limit():
-    assert "Data constraints are missing" in titles(analyze_spec("Claims", "Drivers can submit an expense. Expenses must be approved by a manager."))
+    assert "data_constraints" in titles(analyze_spec("Claims", "Drivers can submit an expense. Expenses must be approved by a manager."))
 
 
 @pytest.mark.parametrize("failure", ["If the connection is lost, the draft is kept.", "If the app crashes, the draft is restored.", "When the network goes down, the draft is kept."])
 def test_interruptions_count_as_failure_behaviour(failure):
-    assert "Failure behavior is not specified" not in titles(analyze_spec("Drafts", f"Writers can publish an article. {failure}"))
+    assert "failure" not in titles(analyze_spec("Drafts", f"Writers can publish an article. {failure}"))
 
 
 def test_handing_over_control_is_a_sensitive_transfer():
     report = analyze_spec("Fleet", "Fleet managers can hand over control of a vehicle to another driver.")
-    assert {"Security and abuse controls are unstated", "Receiving party consent is unspecified"} <= titles(report)
+    assert {"security", "consent"} <= titles(report)
 
 
 def test_people_are_learned_from_the_spec_not_only_from_a_list():
     report = analyze_spec("Bar menu", "Baristas can create a drink. Drinks can be archived by baristas. They must pick a size for each drink.")
     assert report.reading.certain and report.intent.actors == ["barista"]
-    assert "Data constraints are missing" in titles(report)
+    assert "data_constraints" in titles(report)
     archived = linked_tests(report, "archived by baristas")[0]
     assert archived.when.startswith("the barista archives")
     assert "the barista" in linked_tests(report, "must pick a size")[0].when
@@ -301,12 +301,12 @@ def test_things_that_can_do_something_are_not_people():
 
 def test_scheduled_system_work_is_not_an_abuse_risk():
     report = analyze_spec("Cleanup", "The system shall delete temporary files after 2 days. If a deletion fails, the system retries it.")
-    assert "Security and abuse controls are unstated" not in titles(report)
+    assert "security" not in titles(report)
 
 
 def test_display_toggles_do_not_need_a_failure_path():
     report = analyze_spec("Player", "Listeners can turn subtitles on or off. Listeners can mute the player.")
-    assert "Failure behavior is not specified" not in titles(report)
+    assert "failure" not in titles(report)
 
 
 @pytest.mark.parametrize("spec, actor, object_", [
@@ -343,8 +343,8 @@ def test_a_spec_at_the_size_limit_is_quick():
 
 def test_the_failure_question_is_about_the_quoted_sentence():
     report = analyze_spec("Tickets", "Visitors can buy a ticket. Visitors can send a message to the organiser.")
-    issue = next(issue for issue in report.issues if issue.title == "Failure behavior is not specified")
-    assert ("message" in issue.test_prompt) == ("message" in issue.evidence)
+    issue = next(issue for issue in report.issues if issue.rule == "failure")
+    assert ("message" in issue.to_decide) == ("message" in issue.evidence)
 
 
 def test_facts_about_time_become_tests_about_time():

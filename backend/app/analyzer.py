@@ -31,7 +31,7 @@ from .models import (
 from .rules import FAILURE, HARD_RULE, Finding, Spec, collect
 from .severity_config import adjusted_severity, calibration_for, domain_note
 from .statements import Statement, one_per_line, reads_as_rule, split_statements
-from .text_utils import compact_quote, stable_id
+from .text_utils import compact_quote, issue_id, stable_id
 from .words import SLANG, SLANG_STATES, SYSTEM_NOUNS, participle, singular
 
 STATE_TERMS = {
@@ -282,7 +282,7 @@ def _issue(finding: Finding, spec: Spec) -> SpecIssue:
     quotes = [compact_quote(spec.by_index[index].quote) for index in finding.statements]
     evidence = " / ".join(quotes)
     return SpecIssue(
-        id=stable_id("issue", finding.type, finding.title, evidence),
+        id=issue_id(finding.rule, evidence),
         rule=finding.rule,
         type=finding.type,
         severity=finding.severity if finding.sure else Severity.low,
@@ -290,8 +290,7 @@ def _issue(finding: Finding, spec: Spec) -> SpecIssue:
         evidence=evidence,
         evidence_quotes=quotes,
         why_it_matters=finding.why,
-        suggestion=finding.fix,
-        test_prompt=finding.question,
+        to_decide=" ".join(part for part in (finding.question, finding.hint) if part),
         to_answer=[ask.line for ask in finding.asks],
     )
 
@@ -312,7 +311,7 @@ def _urgency(finding: Finding) -> int:
 
 def _sort_issues(issues: list[SpecIssue]) -> list[SpecIssue]:
     severity_order = {Severity.critical: 0, Severity.high: 1, Severity.medium: 2, Severity.low: 3}
-    return sorted(issues, key=lambda issue: (severity_order[issue.severity], issue.title))
+    return sorted(issues, key=lambda issue: severity_order[issue.severity])
 
 
 def _apply_domain_context(

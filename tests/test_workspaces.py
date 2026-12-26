@@ -141,11 +141,11 @@ def test_an_export_only_holds_the_visitors_own_decisions(pair):
 def test_a_new_version_only_carries_the_visitors_own_records(pair, kind, edit):
     ana, ben = pair
     text = EXAMPLE.spec_text.replace("simple and safe.", edit)
-    vague = "Unverifiable language needs a measurable target"
+    vague = "vague"
     for visitor, note in ((ana, "Ana's call"), (ben, None)):
         report = visitor.analyze()
         if note:
-            visitor.save(kind, report, note, next(issue for issue in report["issues"] if issue["title"] == vague))
+            visitor.save(kind, report, note, next(issue for issue in report["issues"] if issue["rule"] == vague))
     theirs = ben.analyze(text)
     assert ben.list(kind) == []
     mine = ana.analyze(text)

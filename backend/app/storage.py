@@ -32,7 +32,7 @@ from .models import (
     SuppressionReopenRequest,
     SuppressionStatus,
 )
-from .text_utils import compact_quote, stable_id
+from .text_utils import compact_quote, same_rule, stable_id
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -198,7 +198,8 @@ def _carry_forward(
     for issue in issues:
         prior = earlier.get(issue.id)
         if prior is None:
-            prior = next((row for row in gone if (row["issue_type"], row["issue_title"]) == (issue.type.value, issue.title)), None)
+            about = [row for row in gone if same_rule(row["issue_id"], issue.id)]
+            prior = next((row for row in about if row["issue_title"] == issue.title), about[0] if about else None)
             if prior is not None:
                 gone.remove(prior)
         if prior is None or issue.id in here or not _still_applies(prior):

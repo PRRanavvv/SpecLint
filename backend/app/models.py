@@ -85,8 +85,7 @@ class SpecIssue(BaseModel):
     evidence: str
     evidence_quotes: list[str] = Field(default_factory=list)
     why_it_matters: str
-    suggestion: str
-    test_prompt: str
+    to_decide: str
     to_answer: list[str] = Field(default_factory=list)  # lines for the spec, one for each open question
     context_note: str | None = None
     context_multiplier: float | None = None

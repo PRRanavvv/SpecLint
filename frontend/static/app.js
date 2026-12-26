@@ -705,7 +705,7 @@ function renderReport() {
   els.details.hidden = false;
   els.scoreValue.textContent = String(report.score);
   els.verdictText.textContent = verdictLabel(report.verdict);
-  els.summaryText.textContent = report.summary;
+  els.summaryText.textContent = summaryText(report);
   renderSettled(report.issues);
   renderLedger(report);
   renderCategoryGuide(report.category_docs);
@@ -720,6 +720,19 @@ function renderReport() {
   renderRewrite();
   renderHistory();
   releasePlace();
+}
+
+// The server's summary counts what it found. Once something is settled, count what is left.
+function summaryText({ summary, issues }) {
+  const left = rowsShown("action").map(({ issue }) => issue);
+  if (left.length === issues.length) return summary;
+  if (!left.length) return "Every issue is decided or accepted. The spec itself still has the gaps.";
+  const isSerious = (issue) => ["critical", "high"].includes(issue.severity);
+  const serious = left.filter(isSerious).length;
+  if (serious) return `${plural(serious, "serious gap")} still open.`;
+  const settled = issues.filter(isSerious).length;
+  const smaller = `${plural(left.length, settled ? "smaller issue" : "issue")} still open.`;
+  return settled ? `${settled === 1 ? "The serious gap is" : "The serious gaps are"} settled. ${smaller}` : smaller;
 }
 
 // The score belongs to the spec, so a decision is shown next to it and never changes it.
@@ -868,8 +881,7 @@ function detailRows(issue) {
   const inForm = state.decidingIssueId === issue.id; // the form already asks the question
   return [
     ["Why", issue.why_it_matters],
-    ["Fix", issue.suggestion],
-    inForm ? [] : ["Question", issue.test_prompt],
+    inForm ? [] : ["To decide", issue.to_decide],
     issue.base_severity ? ["Severity", `${sentenceCase(issue.severity)} here, usually ${humanize(issue.base_severity)}. ${issue.context_note || ""}`] : [],
   ];
 }
@@ -906,7 +918,7 @@ function actionsMarkup({ issue, kind, status }) {
 function decisionForm(issue) {
   return `
     <form class="settle decision-form" data-issue-id="${escapeHtml(issue.id)}">
-      <p>${escapeHtml(issue.test_prompt || "What did you decide?")}</p>
+      <p>${escapeHtml(issue.to_decide || "What did you decide?")}</p>
       <label><span>Decision</span><textarea name="decisionNote" maxlength="620" required></textarea></label>
       <label><span>Decided by</span><input name="owner" maxlength="80" autocomplete="off" required /></label>
       <div>
@@ -1470,7 +1482,7 @@ function reportMarkdown() {
   const report = state.report;
   if (!report) return "";
   const issues = openIssues(report.issues)
-    .map((issue) => `- [${issue.severity}] ${issue.title}: ${issue.suggestion}`)
+    .map((issue) => `- [${issue.severity}] ${issue.title}: ${issue.to_decide}`)
     .join("\n");
   const acceptedRisks = acceptedRiskRecords(report.issues)
     .map(
@@ -1583,7 +1595,7 @@ function cleanIssues(issues) {
   return asObjects(issues)
     .filter((issue) => ISSUE_ID.test(issue.id))
     .map((issue) => ({
-      ...pickTexts(issue, ["id", "type", "title", "evidence", "why_it_matters", "suggestion", "test_prompt", "context_note"]),
+      ...pickTexts(issue, ["id", "type", "title", "evidence", "why_it_matters", "to_decide", "context_note"]),
       severity: oneOf(issue.severity, SEVERITIES, "medium"),
       base_severity: oneOf(issue.base_severity, SEVERITIES, null),
       evidence_quotes: asTexts(issue.evidence_quotes),

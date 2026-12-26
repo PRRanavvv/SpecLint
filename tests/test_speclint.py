@@ -33,9 +33,9 @@ class SpecLintTests(unittest.TestCase):
             spec_text="Users can invite teammates to a workspace. Guests can view projects.",
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Permission boundary is underspecified", issue_titles)
-        self.assertIn("Invitation lifecycle is incomplete", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("permission", issue_rules)
+        self.assertIn("lifecycle", issue_rules)
         self.assertGreaterEqual(len(report.acceptance_tests), 3)
         self.assertLess(report.score, 90)
 
@@ -360,10 +360,10 @@ class SpecLintTests(unittest.TestCase):
             strictness=Strictness.ruthless,
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Permission boundary is underspecified", issue_titles)
-        self.assertIn("Public link lifecycle is incomplete", issue_titles)
-        self.assertIn("Security and abuse controls are unstated", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("permission", issue_rules)
+        self.assertIn("public_link", issue_rules)
+        self.assertIn("security", issue_rules)
         self.assertIn("open", report.intent.actions)
         self.assertIn("share", report.intent.actions)
         self.assertNotIn("sign", report.intent.actions)
@@ -469,10 +469,10 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
+        issue_rules = {issue.rule for issue in report.issues}
         issue_types = {issue.type.value for issue in report.issues}
-        self.assertIn("Destructive confirmation consent is ambiguous", issue_titles)
-        self.assertIn("Shared content ownership after deletion is undefined", issue_titles)
+        self.assertIn("destructive", issue_rules)
+        self.assertIn("shared_content", issue_rules)
         self.assertIn("consent_gap", issue_types)
         self.assertIn("lifecycle_gap", issue_types)
         self.assertLess(report.score, 70)
@@ -511,10 +511,10 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Member removal lifecycle is undefined", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("member_removal", issue_rules)
         failure_issue = next(
-            issue for issue in report.issues if issue.title == "Failure behavior is not specified"
+            issue for issue in report.issues if issue.rule == "failure"
         )
         self.assertIn("email with a link", failure_issue.evidence)
         self.assertNotIn("Members can see who else is in the project", failure_issue.evidence)
@@ -530,12 +530,12 @@ class SpecLintTests(unittest.TestCase):
             strictness=Strictness.ruthless,
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Member removal lifecycle is undefined", issue_titles)
-        self.assertIn("Protected member removal rules are undefined", issue_titles)
-        self.assertIn("Security and abuse controls are unstated", issue_titles)
-        self.assertNotIn("Permission boundary is underspecified", issue_titles)
-        self.assertNotIn("Data constraints are missing", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("member_removal", issue_rules)
+        self.assertIn("protected_members", issue_rules)
+        self.assertIn("security", issue_rules)
+        self.assertNotIn("permission", issue_rules)
+        self.assertNotIn("data_constraints", issue_rules)
         self.assertEqual(report.intent.actions, ["remove"])
         self.assertLess(report.score, 35)
 
@@ -551,12 +551,12 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Reset link lifecycle is incomplete", issue_titles)
-        self.assertIn("Password reset identity disclosure is undefined", issue_titles)
-        self.assertIn("Password reuse rule is underspecified", issue_titles)
-        self.assertIn("Post-reset session behavior is undefined", issue_titles)
-        self.assertIn("Unverifiable language needs a measurable target", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("reset_link", issue_rules)
+        self.assertIn("reset_identity", issue_rules)
+        self.assertIn("password_reuse", issue_rules)
+        self.assertIn("auto_login", issue_rules)
+        self.assertIn("vague", issue_rules)
         self.assertLess(report.score, 40)
         self.assertEqual(report.verdict, "does_not_compile")
         self.assertIn("Primary object: reset link.", report.rewritten_spec)
@@ -574,11 +574,11 @@ class SpecLintTests(unittest.TestCase):
             ),
         )
 
-        issue_titles = {issue.title for issue in report.issues}
-        self.assertIn("Supported file types are undefined", issue_titles)
-        self.assertIn("File deletion permissions are underspecified", issue_titles)
-        self.assertIn("Shared file deletion semantics conflict", issue_titles)
-        self.assertIn("Unverifiable language needs a measurable target", issue_titles)
+        issue_rules = {issue.rule for issue in report.issues}
+        self.assertIn("file_types", issue_rules)
+        self.assertIn("uploader_delete", issue_rules)
+        self.assertIn("shared_delete", issue_rules)
+        self.assertIn("vague", issue_rules)
         self.assertEqual(report.verdict, "does_not_compile")
         self.assertIn("delete", report.intent.actions)
         self.assertIn("share", report.intent.actions)
@@ -608,8 +608,8 @@ class SpecLintTests(unittest.TestCase):
         self.assertIsNone(vague_report.reading.object)
         self.assertNotIn("unspecified", vague_report.rewritten_spec)
         self.assertIn(
-            "Primary object could not be determined. Spec may be too vague to compile.",
-            {issue.title for issue in vague_report.issues},
+            "primary_object",
+            {issue.rule for issue in vague_report.issues},
         )
         self.assertEqual(vague_report.verdict, "does_not_compile")
         self.assertNotIn("Primary object: user.", vague_report.rewritten_spec)

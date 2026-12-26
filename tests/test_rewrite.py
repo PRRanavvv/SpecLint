@@ -181,19 +181,19 @@ def test_vague_answers_clear_nothing(reports, vague):
 
 def test_one_answer_clears_one_issue():
     before = analyze("Editors can publish articles. The page should load quickly. Editors can delete any article.")
-    for label, title in (("If it fails", "Failure behavior is not specified"), ("Logging and limits", "Security and abuse controls are unstated")):
+    for label, rule in (("If it fails", "failure"), ("Logging and limits", "security")):
         after = analyze(fill(before.rewritten_spec, lambda name, question: ANSWERS[name] if name == label else f"[Decide: {question}]"))
-        assert set(found(before)) - set(found(after)) == {(title, "medium")}
+        assert {issue.rule for issue in before.issues} - {issue.rule for issue in after.issues} == {rule}
 
 
 def test_an_issue_with_several_questions_needs_every_answer():
     before = analyze(RESET, "Password reset")
     assert "- Link expiry: [Decide: link expiry time]" in before.rewritten_spec
-    title = "Reset link lifecycle is incomplete"
+    title = "reset_link"
     partly = analyze(before.rewritten_spec.replace("[Decide: link expiry time]", "30 minutes"), "Password reset")
-    assert title in {issue.title for issue in partly.issues}
+    assert title in {issue.rule for issue in partly.issues}
     fully = analyze(fill(partly.rewritten_spec, real_answer), "Password reset")
-    assert title not in {issue.title for issue in fully.issues}
+    assert title not in {issue.rule for issue in fully.issues}
 
 
 @pytest.mark.parametrize(("answer", "clears"), [
@@ -202,7 +202,7 @@ def test_an_issue_with_several_questions_needs_every_answer():
 ])
 def test_a_time_question_needs_a_time(answer, clears):
     rewrite = fill(analyze(RESET, "Password reset").rewritten_spec, real_answer).replace("- Link expiry: 30 minutes", f"- Link expiry: {answer}")
-    assert ("Reset link lifecycle is incomplete" not in {issue.title for issue in analyze(rewrite, "Password reset").issues}) is clears
+    assert ("reset_link" not in {issue.rule for issue in analyze(rewrite, "Password reset").issues}) is clears
 
 
 @pytest.mark.parametrize(("answer", "clears"), [
@@ -255,15 +255,15 @@ def test_text_inside_a_placeholder_never_satisfies_a_rule(reports, place):
             text = f"{text[:-1]} {loaded}."
         else:
             text = f"{text}\n\n{'## ' if place == 'heading' else '- '}{loaded}"
-        before = {issue.title for issue in reports[spec_id].issues}
-        assert before <= {issue.title for issue in analyze(text, spec["title"]).issues}, spec_id
+        before = {issue.rule for issue in reports[spec_id].issues}
+        assert before <= {issue.rule for issue in analyze(text, spec["title"]).issues}, spec_id
 
 
 def test_a_placeholder_someone_typed_counts_as_an_issue():
     clean = "Editors can publish an article of up to 900 words. If publishing fails, the editor sees an error."
     assert analyze(clean).issues == []
     report = analyze(f"{clean} Published articles are kept for [Decide: how long].")
-    assert [issue.title for issue in report.issues] == ["An open question is still unanswered"]
+    assert [issue.rule for issue in report.issues] == ["open_question"]
     assert "[Decide: how long]" in report.issues[0].evidence
     assert report.verdict != "compiles"
     assert report.rewritten_spec.count("[Decide") == 1
@@ -319,7 +319,7 @@ def test_a_line_that_already_has_a_placeholder_gets_a_readable_question():
 
 def test_the_last_note_before_a_list_is_not_a_heading():
     report = analyze("Agents can view tickets\nReplies arrive in a reasonable time\n\n- Agents can close a ticket")
-    assert "Unverifiable language needs a measurable target" in {issue.title for issue in report.issues}
+    assert "vague" in {issue.rule for issue in report.issues}
 
 
 @pytest.mark.parametrize("spec", [
@@ -328,7 +328,7 @@ def test_the_last_note_before_a_list_is_not_a_heading():
     "| Role [Decide: which plan] | Can |\n|---|---|\n| Agent | view tickets |",
 ])
 def test_a_placeholder_outside_the_requirements_still_counts(spec):
-    assert [issue.title for issue in analyze(spec).issues] == ["An open question is still unanswered"]
+    assert [issue.rule for issue in analyze(spec).issues] == ["open_question"]
 
 
 def test_new_questions_join_an_existing_decisions_section():
@@ -349,7 +349,7 @@ CLEAN = "Editors can publish an article of up to 900 words. If publishing fails,
 def test_a_typed_marker_is_an_open_question(marker):
     assert analyze(CLEAN).issues == []
     report = analyze(f"{CLEAN} Published articles are kept for {marker}.")
-    assert [issue.title for issue in report.issues] == ["An open question is still unanswered"]
+    assert [issue.rule for issue in report.issues] == ["open_question"]
     assert marker.strip("()[]").split(":")[0] in report.issues[0].evidence
     assert report.verdict != "compiles"
     assert analyze(report.rewritten_spec).score == report.score
@@ -363,8 +363,8 @@ def test_a_typed_marker_is_an_open_question(marker):
     "[TBC: publishing fails with an error]",
 ])
 def test_a_note_to_decide_something_does_not_settle_it(line):
-    titles = {issue.title for issue in analyze(f"Editors can publish an article.\n\n{line}").issues}
-    assert {"Failure behavior is not specified", "An open question is still unanswered"} <= titles
+    titles = {issue.rule for issue in analyze(f"Editors can publish an article.\n\n{line}").issues}
+    assert {"failure", "open_question"} <= titles
 
 
 def test_a_note_ends_with_its_sentence():
@@ -378,7 +378,7 @@ def test_a_note_ends_with_its_sentence():
     "The winner is to be decided by a vote. Members can vote once. If voting fails, the member sees an error.",
 ])
 def test_ordinary_uses_of_the_words_are_not_open_questions(text):
-    assert "An open question is still unanswered" not in {issue.title for issue in analyze(text).issues}
+    assert "open_question" not in {issue.rule for issue in analyze(text).issues}
 
 
 @pytest.mark.parametrize("marker", ["TBD", "TBC", "TODO", "todo", "to be decided", "TBD, probably 30 minutes"])
@@ -397,7 +397,7 @@ def test_a_vague_link_expiry_is_asked_about_once(vague):
     assert sum("expir" in line.lower() or "some time" in line or "soon" in line for line in before.rewritten_spec.split("## Decisions")[1].splitlines()) == 1
     assert "- Link expiry: [Decide: link expiry time]" in before.rewritten_spec
     answered = analyze(before.rewritten_spec.replace("[Decide: link expiry time]", "30 minutes"), "Password reset")
-    assert "Unverifiable language needs a measurable target" not in {issue.title for issue in answered.issues}
+    assert "vague" not in {issue.rule for issue in answered.issues}
     assert "Link expiry: [Decide" not in answered.rewritten_spec
 
 
@@ -436,7 +436,7 @@ def test_a_long_rewrite_says_how_many_questions_were_left_out(size, bulleted):
 def test_the_note_goes_away_once_everything_fits():
     report = analyze("Editors can publish an article.\n\n## Decisions\n- If it fails: [Decide: what happens]\n\n4 more open questions are listed in the issues.")
     assert "more open question" not in report.rewritten_spec
-    assert [issue.title for issue in report.issues] == ["Failure behavior is not specified"]
+    assert [issue.rule for issue in report.issues] == ["failure"]
 
 
 def test_a_short_rewrite_has_no_such_note(reports):
@@ -461,7 +461,7 @@ def test_the_longest_rewrite_still_fits_the_api(size):
 def test_a_fix_adds_the_question_and_only_an_answer_settles_it(spec_id, reports):
     report, text = reports[spec_id], spec_text(SPECS[spec_id])
     for issue in report.issues:
-        assert issue.to_answer or issue.title == "An open question is still unanswered"
+        assert issue.to_answer or issue.rule == "open_question"
         if not issue.to_answer:
             continue
         added = f"{text}\n\n## Decisions\n" + "\n".join(issue.to_answer)

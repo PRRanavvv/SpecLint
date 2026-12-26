@@ -4,11 +4,11 @@ import pytest
 
 from backend.app.analyzer import analyze_spec
 
-FAILURE = "Failure behavior is not specified"
+FAILURE = "failure"
 
 
 def _titles(text: str) -> set[str]:
-    return {issue.title for issue in analyze_spec("Check", text).issues}
+    return {issue.rule for issue in analyze_spec("Check", text).issues}
 
 
 @pytest.mark.parametrize("unhappy", [
@@ -59,12 +59,12 @@ def test_online_after_the_object_is_not_part_of_its_name(sentence, thing):
 
 @pytest.mark.parametrize("text", ["Drafts should sync fast.", "The list must refresh quick.", "Replies need to arrive fast"])
 def test_fast_after_a_verb_is_vague(text):
-    assert "Unverifiable language needs a measurable target" in _titles(f"Tutors can view drafts. {text}")
+    assert "vague" in _titles(f"Tutors can view drafts. {text}")
 
 
 @pytest.mark.parametrize("text", ["Tutors can answer yes/no/maybe.", "Tutors can pick fast/slow playback.", "Tutors can use the fast lane."])
 def test_a_choice_between_options_is_not_vague(text):
-    assert "Unverifiable language needs a measurable target" not in _titles(text)
+    assert "vague" not in _titles(text)
 
 
 @pytest.mark.parametrize("text", ["A link works once.", "Each link can be used once.", "The link is valid once.", "The link stops working once it has been used."])

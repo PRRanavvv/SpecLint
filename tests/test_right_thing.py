@@ -8,27 +8,27 @@ import pytest
 
 from backend.app.analyzer import analyze_spec
 
-RESET = "Reset link lifecycle is incomplete"
-IDENTITY = "Password reset identity disclosure is undefined"
-PUBLIC = "Public link lifecycle is incomplete"
-CONSENT = "Receiving party consent is unspecified"
-DELETION = "Destructive confirmation consent is ambiguous"
-UPLOADER = "File deletion permissions are underspecified"
-SHARED_FILES = "Shared file deletion semantics conflict"
-SHARED_CONTENT = "Shared content ownership after deletion is undefined"
-PROTECTED = "Protected member removal rules are undefined"
-REMOVED = "Member removal lifecycle is undefined"
-PERMISSION = "Permission boundary is underspecified"
-AUTO_LOGIN = "Post-reset session behavior is undefined"
-REUSE = "Password reuse rule is underspecified"
-CONTROLS = "Security and abuse controls are unstated"
+RESET = "reset_link"
+IDENTITY = "reset_identity"
+PUBLIC = "public_link"
+CONSENT = "consent"
+DELETION = "destructive"
+UPLOADER = "uploader_delete"
+SHARED_FILES = "shared_delete"
+SHARED_CONTENT = "shared_content"
+PROTECTED = "protected_members"
+REMOVED = "member_removal"
+PERMISSION = "permission"
+AUTO_LOGIN = "auto_login"
+REUSE = "password_reuse"
+CONTROLS = "security"
 
 RESET_LINE = "Subscribers can ask for a password reset link"
 PUBLIC_LINE = "Curators can make a public link to a gallery"
 
 
 def _issues(text: str) -> dict:
-    return {issue.title: issue for issue in analyze_spec("Check", text).issues}
+    return {issue.rule: issue for issue in analyze_spec("Check", text).issues}
 
 
 def _prose(*lines: str) -> str:
@@ -135,7 +135,7 @@ def test_a_limit_on_reset_requests_counts(limit):
 
 def test_a_vague_public_expiry_is_not_a_question_about_the_reset_link():
     issues = _issues(f"{RESET_LINE}. {PUBLIC_LINE}. The public link should expire after some time.")
-    vague = issues["Unverifiable language needs a measurable target"]
+    vague = issues["vague"]
     assert not any("Link expiry" in line for line in vague.to_answer)
     assert "- Link expiry: [Decide: link expiry time]" in issues[RESET].to_answer
 
@@ -271,4 +271,4 @@ def test_accepting_the_thing_itself_is_consent(text):
 
 def test_a_removed_group_of_people_is_one_person():
     issue = _issues("Leaders can remove people from a project.")[REMOVED]
-    assert "a people" not in issue.why_it_matters and "removed person" in issue.test_prompt
+    assert "a people" not in issue.why_it_matters and "removed person" in issue.to_decide
