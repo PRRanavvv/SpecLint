@@ -225,4 +225,4 @@ def test_escaping_covers_both_kinds_of_quote():
 
 def test_the_page_says_it_is_a_public_demo():
     page = (HERE.parent / "frontend" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "This is a public demo. Don't paste confidential specs." in page
+    assert "This is a public demo. Don't paste anything confidential." in page

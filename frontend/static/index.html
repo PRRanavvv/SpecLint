@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>SpecLint: find what a product spec leaves out</title>
-    <meta name="description" content="Paste a product spec and see common gaps and vague words, each with the sentence that caused it. Rule-based, with no sign-up." />
+    <title>SpecLint: check a feature idea</title>
+    <meta name="description" content="Describe a feature in a few sentences and see what is still undecided, with the sentence behind each question. It works by rules, and you don't need an account." />
     <!-- scripts/set_addresses.py writes the public address here. LinkedIn needs the full one. -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="/app" />
-    <meta property="og:title" content="SpecLint: find what a product spec leaves out" />
-    <meta property="og:description" content="Paste a product spec and see common gaps and vague words, each with the sentence that caused it. Rule-based, with no sign-up." />
+    <meta property="og:title" content="SpecLint: check a feature idea" />
+    <meta property="og:description" content="Describe a feature in a few sentences and see what is still undecided, with the sentence behind each question. It works by rules, and you don't need an account." />
     <meta property="og:image" content="/static/share.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -29,29 +29,31 @@
       })();
     </script>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/static/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold-Latin1.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/static/styles.css?v=launch-1" />
+    <link rel="preload" href="/static/fonts/Geologica-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/static/site.css" />
+    <link rel="stylesheet" href="/static/styles.css?v=students-1" />
   </head>
   <body>
     <a class="skip" href="#results">Skip to results</a>
-    <header class="head">
+    <header class="top">
       <div class="wrap">
-        <h1>SpecLint</h1>
-        <p>Paste a product spec to find what it leaves out, before anyone builds it.</p>
-        <a href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
-        <button id="themeToggle" class="icon-button" type="button">
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5" />
-            <path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" />
-          </svg>
+        <a class="mark" href="/"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 4.5A2.5 2.5 0 0 1 4.5 2H11v7H2zM12.3 2h3.2A2.5 2.5 0 0 1 18 4.5V13h-5.7zM2 10.3h9V18H4.5A2.5 2.5 0 0 1 2 15.5zM12.3 14.3H18v1.2a2.5 2.5 0 0 1-2.5 2.5h-3.2z" /></svg>SpecLint</a>
+        <nav aria-label="Main">
+          <a href="/#how">How it works</a>
+          <a href="/#graph">Why it matters</a>
+          <a href="/#limits">What it misses</a>
+          <a class="keep" href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
+        </nav>
+        <button id="themeToggle" class="theme" type="button">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" /></svg>
         </button>
       </div>
     </header>
 
     <main class="wrap">
+      <h1 class="hidden-label">Check a feature idea</h1>
       <div class="bench">
-        <form id="specForm" class="editor" aria-label="Spec editor" novalidate>
+        <form id="specForm" class="editor" aria-label="Your idea" novalidate>
           <div class="controls">
             <label class="field">
               <span>Example</span>
@@ -96,40 +98,53 @@
             <div id="specMarks" class="spec-text marks" aria-hidden="true"></div>
             <label class="hidden-label" for="specInput">Spec text</label>
             <textarea id="specInput" class="spec-text" aria-describedby="editorStatus" placeholder="Describe your idea in a few sentences. Say who does what. For example: Students can post lost items with a photo.">Students can create a group chat for their project. Anyone in the group can add or remove people. Messages should load fast.</textarea>
+            <script>
+              // An idea from the landing page is there from the first moment. app.js takes it out of the storage.
+              try {
+                const idea = sessionStorage.getItem("speclint-idea");
+                if (idea?.trim()) {
+                  document.getElementById("titleInput").value = "";
+                  document.getElementById("specInput").value = idea;
+                }
+              } catch {
+                // Storage is blocked.
+              }
+            </script>
           </div>
           <div id="editorStatus" class="status" role="status" hidden></div>
-          <div class="foot">
-            <p>This is a public demo. Don't paste confidential specs.</p>
+          <div class="bottom">
+            <p>This is a public demo. Don't paste anything confidential.</p>
             <button id="clearButton" class="btn" type="button">Clear</button>
             <button id="analyzeButton" class="btn btn-main btn-run" type="submit" title="Ctrl or Cmd + Enter">Check it</button>
           </div>
         </form>
 
         <section id="results" class="results" aria-label="Results" tabindex="-1">
-          <div id="noResults" class="no-results">
-            <h2>No results yet</h2>
-            <p>Paste a spec or pick an example, then press Analyze.</p>
-          </div>
+          <noscript><p>SpecLint needs JavaScript to check your idea.</p></noscript>
+          <div id="noResults" class="no-results" hidden></div>
           <div id="report" hidden>
-            <div class="verdict">
-              <p class="score"><span id="scoreValue"></span><span class="hidden-label"> out of 100</span></p>
-              <p id="settledText" class="settled" hidden></p>
+            <div class="lead">
               <div>
-                <h2><span id="verdictText"></span> <span id="sampleNote" class="stale" hidden>Sample<span class="wide"> report</span></span></h2>
-                <p id="summaryText"></p>
+                <h2 id="issuesHeading" tabindex="-1"><span id="issueCount"></span></h2>
+                <p><span id="sampleNote" hidden>Sample<span class="wide"> report</span>.</span> <span id="summaryText"></span></p>
                 <p id="settledHint" hidden></p>
+                <p id="staleNote" class="stale" hidden>You've changed the text since this check</p>
+              </div>
+              <div class="score">
+                <p><span class="hidden-label">Score: </span><b id="scoreValue"></b> of 100</p>
+                <p id="verdictText"></p>
+                <p id="settledText" hidden></p>
               </div>
             </div>
-            <div id="ledger" class="ledger"></div>
             <details class="how">
-              <summary>How scoring works</summary>
+              <summary>How the score works</summary>
+              <div id="ledger" class="ledger"></div>
               <p id="rubricText"></p>
               <p id="strictnessHelp"></p>
               <dl id="categoryGuide"></dl>
             </details>
-            <p id="readAs" class="read-as"></p>
             <div class="issues-head">
-              <h2 id="issuesHeading" tabindex="-1"><span id="issueCount"></span> <span id="staleNote" class="stale" hidden>before edits</span></h2>
+              <p id="readAs" class="read-as"></p>
               <label id="filterLabel"><span>Show</span>
                 <select id="issueFilter"></select>
               </label>
@@ -215,6 +230,6 @@
     <div id="announcer" class="hidden-label" role="status" aria-live="polite"></div>
     <script src="/static/config.js"></script>
     <script src="/static/sample.js"></script>
-    <script src="/static/app.js?v=launch-1" type="module"></script>
+    <script src="/static/app.js?v=students-1" type="module"></script>
   </body>
 </html>

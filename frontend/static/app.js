@@ -37,6 +37,7 @@ const state = {
   analysisRequestId: 0,
   sharedReadOnly: false,
   ownRecords: null,
+  checking: false,
   waking: false, // the visitor has been told the server is starting
   retry: null, // how to run again what could not be run
   work: 0, // goes up when the visitor clears their work
@@ -66,6 +67,7 @@ const els = {
   contextButton: document.querySelector("#contextButton"),
   contextPanel: document.querySelector("#contextPanel"),
   riskOverlayInputs: document.querySelectorAll("[name='riskOverlay']"),
+  header: document.querySelector("header"),
   main: document.querySelector("main"),
   results: document.querySelector("#results"),
   noResults: document.querySelector("#noResults"),
@@ -583,6 +585,8 @@ function problemFrom(error) {
 function setAnalyzing(isAnalyzing, slowAfter = SLOW_RUN_MS) {
   els.results.setAttribute("aria-busy", String(isAnalyzing));
   els.analyzeButton.textContent = isAnalyzing ? "Checking" : "Check it";
+  state.checking = isAnalyzing;
+  if (!state.report) renderNoResults();
   window.clearTimeout(setAnalyzing.timer);
   state.waking = false;
   if (isAnalyzing) setAnalyzing.timer = window.setTimeout(showWaking, slowAfter);
@@ -609,8 +613,13 @@ function runPrimaryAction() {
 function showResults(withUndo = false) {
   const topOf = (element) => element.getBoundingClientRect().top;
   const target = withUndo && topOf(els.editorStatus) < topOf(els.results) ? els.editorStatus : els.results;
-  if (topOf(target) >= 0 && topOf(els.results) <= window.innerHeight * 0.6) return;
+  if (topOf(target) >= coveredByHeader() && topOf(els.results) <= window.innerHeight * 0.6) return;
   target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+}
+
+// The header stays at the top of the window, so what is behind it can't be seen.
+function coveredByHeader() {
+  return Math.max(0, els.header.getBoundingClientRect().bottom);
 }
 
 function prefersReducedMotion() {
@@ -621,7 +630,7 @@ async function analyze(options = {}) {
   const { recordHistory = true, focusResult = true, replaced = "", isSecondTry = false } = options;
   leaveSharedView();
   state.retry = options;
-  const title = els.titleInput.value.trim() || "Untitled spec";
+  const title = els.titleInput.value.trim() || "Untitled idea";
   const specText = currentSpecText();
   const problem = problemWith(specText);
   const requestId = ++state.analysisRequestId; // also drops the answer to any run still going
@@ -723,7 +732,7 @@ function forgetReplaced() {
 
 function addHistory(report, specText) {
   const previous = state.history[0];
-  const title = report.title || els.titleInput.value.trim() || "Untitled spec";
+  const title = report.title || els.titleInput.value.trim() || "Untitled idea";
   if (previous?.specText === specText && previous?.title === title) {
     previous.delta = report.score - previous.score;
     previous.score = report.score;
@@ -801,6 +810,8 @@ function revealMark() {
 function renderReport() {
   const report = state.report;
   if (!report) return;
+  // The first result settles in. Later ones change in place.
+  els.report.classList.toggle("arriving", els.report.hidden && !isSample());
   els.noResults.hidden = true;
   els.report.hidden = false;
   els.scoreValue.textContent = String(report.score);
@@ -859,7 +870,8 @@ function renderSettled(issues) {
   const accepted = acceptedRiskRecords(issues).length;
   const parts = [decided && `${decided} decided`, accepted && `${accepted} accepted`].filter(Boolean);
   els.settledText.hidden = !parts.length;
-  els.settledText.innerHTML = parts.map((part) => `<span>${part}</span>`).join(" ");
+  els.settledText.textContent = parts.join(", ");
+  els.verdictText.hidden = parts.length > 0 || !issues.length; // it describes the text, not what was decided since
   els.settledHint.hidden = !parts.length || state.sharedReadOnly;
   els.settledHint.textContent = "Add the answer to the spec to raise the score.";
 }
@@ -867,10 +879,11 @@ function renderSettled(issues) {
 function renderNoResults() {
   els.report.hidden = true;
   els.noResults.hidden = false;
-  els.noResults.innerHTML = `
-    <h2>No results yet</h2>
-    <p>Describe your idea or pick an example, then press Check it. You'll see what is still undecided, and the sentence behind each question.</p>
-  `;
+  els.noResults.classList.toggle("waiting", state.checking);
+  els.noResults.innerHTML = state.checking
+    ? `<h2>Checking your idea</h2><ul class="ghosts" aria-hidden="true"><li></li><li></li><li></li><li></li></ul>`
+    : `<h2>${currentSpecText() ? "Not checked yet" : "Nothing here yet"}</h2>
+      <p>${currentSpecText() ? "Press Check it" : "Describe your idea or pick an example, then press Check it"}. You'll see what is still undecided, and the sentence behind each question.</p>`;
 }
 
 function renderLedger(report) {
@@ -957,9 +970,7 @@ function emptyListText() {
   return "Every issue has been decided or accepted.";
 }
 
-const CHEVRON = `<svg width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><path d="M5 7l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>`;
-
-// A closed row is one button and nothing else. Everything there is to do with an issue is inside it.
+// A closed row is a title and nothing else. The sentence, the question and what to do with it are inside.
 function issueMarkup({ issue, kind, record, status }) {
   const id = escapeHtml(issue.id);
   const open = state.openIssueId === issue.id;
@@ -968,12 +979,11 @@ function issueMarkup({ issue, kind, record, status }) {
   return `
     <li class="issue ${status === "unsure" ? "" : escapeHtml(issue.severity)}">
       <button class="issue-row" type="button" aria-expanded="${open}" aria-controls="more-${id}" data-toggle="${id}">
-        ${CHEVRON}
-        ${status === "unsure" ? "" : `<span class="severity">${escapeHtml(sentenceCase(issue.severity))}</span>`}
         <span class="name"><b>${escapeHtml(issue.title)}</b>${note ? ` <span class="note">${note}</span>` : ""}</span>
-        <span class="quote">${quotes.filter(Boolean).map((quote) => `<span>&ldquo;${escapeHtml(quote)}&rdquo;</span>`).join(" ")}</span>
+        ${status === "unsure" ? "" : `<span class="severity">${escapeHtml(sentenceCase(issue.severity))}</span>`}
       </button>
       <div class="more" id="more-${id}"${open ? "" : " hidden"}>
+        <p class="quote">${quotes.filter(Boolean).map((quote) => `<mark>${escapeHtml(quote)}</mark>`).join(" ")}</p>
         ${definitions([...(record ? recordRows(kind, record, status) : []), ...detailRows(issue)])}
         ${formMarkup(issue, status) || actionsMarkup({ issue, kind, status })}
       </div>
@@ -997,8 +1007,8 @@ function formMarkup(issue, status) {
 function detailRows(issue) {
   const inForm = state.decidingIssueId === issue.id; // the form already asks the question
   return [
-    ["Why", issue.why_it_matters],
     inForm ? [] : ["To decide", issue.to_decide],
+    ["Why", issue.why_it_matters],
     issue.base_severity ? ["Severity", `${sentenceCase(issue.severity)} here, usually ${humanize(issue.base_severity)}. ${issue.context_note || ""}`] : [],
   ];
 }
@@ -1016,7 +1026,7 @@ function recordRows(kind, record, status) {
 function definitions(rows) {
   return `<dl>${rows
     .filter(([, text]) => text)
-    .map(([name, text]) => `<dt>${name}</dt><dd>${escapeHtml(text)}</dd>`)
+    .map(([name, text]) => `<dt>${name}</dt><dd${name === "To decide" ? ` class="ask-first"` : ""}>${escapeHtml(text)}</dd>`)
     .join("")}</dl>`;
 }
 
@@ -1395,8 +1405,9 @@ function renderHistory() {
         (run, index) => `
           <li>
             <button class="run" type="button" data-run="${index}">
-              <span class="run-score">${escapeHtml(run.score ?? "?")}<span class="hidden-label"> out of 100</span></span>
-              <b>${escapeHtml(run.title || "Untitled spec")}</b>
+              <b>${escapeHtml(run.title || "Untitled idea")}</b>
+              <span class="run-count">${Number(run.issueCount) ? `${Number(run.issueCount)} to decide` : "Nothing open"}</span>
+              <span class="run-score">${escapeHtml(run.score ?? "?")} of 100</span>
               <span class="run-time">${escapeHtml(runTime(run))}</span>
               <span class="run-restore">Restore</span>
             </button>
@@ -1501,7 +1512,7 @@ function restoreHistoryRun(index) {
   const run = state.history[Number(index)];
   if (!run) return undefined;
   rememberSpec();
-  els.titleInput.value = run.title || "Untitled spec";
+  els.titleInput.value = run.title || "Untitled idea";
   els.specInput.value = run.specText || "";
   els.strictnessSelect.value = run.strictness || "balanced";
   els.domainSelect.value = run.domain || "general";
@@ -1619,7 +1630,7 @@ function selectQuestion(line, issue) {
   els.specMarks.innerHTML = `${escapeHtml(text.slice(0, start))}<mark>${escapeHtml(text.slice(start, end))}</mark>${escapeHtml(text.slice(end))}\n`;
   revealMark();
   renderMarks();
-  if (els.specForm.getBoundingClientRect().top < 0) {
+  if (els.specForm.getBoundingClientRect().top < coveredByHeader()) {
     els.specForm.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   }
 }
@@ -2040,7 +2051,7 @@ function cleanRecords(records, issues, statuses) {
 }
 
 function applySharedControls(payload) {
-  els.titleInput.value = asText(payload.title, 140) || "Untitled spec";
+  els.titleInput.value = asText(payload.title, 140) || "Untitled idea";
   els.specInput.value = asText(payload.spec);
   state.sourceSpecText = els.specInput.value || null;
   els.strictnessSelect.value = oneOf(payload.strictness, Object.keys(strictnessCopy), "balanced");

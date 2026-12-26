@@ -153,6 +153,12 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .seg input:checked + span { background: var(--btn); color: var(--btn-ink); }
 .seg input:focus-visible + span { outline: 2px solid var(--tone); outline-offset: 2px; }
 
+/* Going from one page to the other fades, and the header they share stays where it is. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .top { view-transition-name: header; }
+}
+
 /* Header */
 
 .top { position: sticky; top: 0; z-index: 5; background: var(--bg); }
@@ -185,8 +191,8 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 
 /* A thumb needs 44px. These grow without moving anything. */
 @media (pointer: coarse) {
-  .mark, .top nav a, .top .btn, .theme, .foot a { position: relative; }
-  .mark::after, .top nav a::after, .top .btn::after, .theme::after, .foot a::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+  .mark, .top nav a, .top .btn, .theme, .foot :is(a, button) { position: relative; }
+  .mark::after, .top nav a::after, .top .btn::after, .theme::after, .foot :is(a, button)::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
 }
 
 @media (max-width: 860px) and (max-height: 480px) {

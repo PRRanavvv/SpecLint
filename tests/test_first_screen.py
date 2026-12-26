@@ -13,6 +13,7 @@ STATIC = Path(__file__).parents[1] / "frontend" / "static"
 PAGE = (STATIC / "index.html").read_text(encoding="utf-8")
 SCRIPT = (STATIC / "app.js").read_text(encoding="utf-8")
 STYLES = (STATIC / "styles.css").read_text(encoding="utf-8")
+SHARED = (STATIC / "site.css").read_text(encoding="utf-8")
 LIST = "out.html = els.issuesList.innerHTML;"
 
 
@@ -44,12 +45,12 @@ def test_only_the_open_issue_shows_its_actions_and_one_stands_out():
         assert body.count("btn-main") == 1 and re.search(r"btn-main[^>]*>Fix<", body)
 
 
-def test_a_closed_row_shows_severity_title_and_quote_inside_one_button():
+def test_a_closed_row_is_only_a_title_and_a_severity():
     _, second, *_ = rows(run(START + LIST)["html"])
     row = re.search(r'<button class="issue-row"[^>]*aria-expanded="false"[^>]*>(.*?)</button>', second, re.S).group(1)
     issue = REPORT["issues"][1]
-    for text in (issue["severity"].capitalize(), issue["title"], issue["evidence_quotes"][0]):
-        assert text.replace("'", "&#39;") in row
+    assert re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", row)).replace("&#39;", "'").strip() == f"{issue['title']} {issue['severity'].capitalize()}"
+    assert issue["evidence_quotes"][0].replace("'", "&#39;") in shown(second)[1]  # the sentence is inside
 
 
 def test_nothing_in_the_issue_list_waits_for_a_mouse():
@@ -224,13 +225,21 @@ def test_no_leftovers_from_the_old_page():
 
 
 def test_fonts_and_favicon_come_from_this_site():
-    assert not re.search(r"(?:src|href)=\"https?://(?!github\.com)", PAGE) and "http" not in STYLES
-    fonts = re.findall(r'url\("([^"]+)"\)', STYLES)
-    assert len(fonts) == 3
-    for path in [*fonts, "/static/favicon.svg"]:
-        assert (STATIC / path.removeprefix("/static/")).exists()
-    assert "SIL Open Font License" in (STATIC / "fonts" / "LICENSE.txt").read_text(encoding="utf-8")
-    assert 'rel="icon"' in PAGE
+    assert not re.search(r"(?:src|href)=\"https?://(?!github\.com)", PAGE) and "http" not in STYLES + SHARED
+    assert re.findall(r'url\("([^"]+\.woff2)"\)', STYLES + SHARED) == ["/static/fonts/Geologica-Latin.woff2"]
+    assert {path.name for path in (STATIC / "fonts").iterdir()} == {"Geologica-Latin.woff2", "Geologica-LICENSE.txt"}
+    assert "SIL Open Font License" in (STATIC / "fonts" / "Geologica-LICENSE.txt").read_text(encoding="utf-8")
+    assert 'rel="icon"' in PAGE and (STATIC / "favicon.svg").exists()
+
+
+def test_the_tool_has_the_landing_pages_header():
+    landing = (STATIC / "landing.html").read_text(encoding="utf-8")
+    header = lambda page: re.search(r'<header class="top">(.*?)</header>', page, re.S).group(1)  # noqa: E731
+    one, two = (re.findall(r'<path[^>]*>|href="/?(#\w+|https[^"]+)"', header(page)) for page in (landing, PAGE))
+    assert [link for link in one if link not in ("#top", "#idea")] == two
+    for page in (landing, PAGE):
+        assert '<link rel="stylesheet" href="/static/site.css" />' in page
+    assert not re.search(r"#[0-9a-f]{3,8}\b", re.sub(r"(?m)^[^{\n]*\{", "", STYLES))  # every colour is a shared one
 
 
 def test_every_control_has_a_name_and_every_id_the_script_needs_exists():
@@ -252,22 +261,25 @@ def test_the_colours_are_readable():
         light, dark = sorted((luminance(one), luminance(two)), reverse=True)
         return (light + 0.05) / (dark + 0.05)
 
+    def mixed(ink, ground, part):
+        return "#" + "".join(f"{round(int(ink[at:at + 2], 16) * part + int(ground[at:at + 2], 16) * (1 - part)):02x}" for at in (1, 3, 5))
+
     for selector in (r":root", r':root\[data-theme="dark"\]'):
-        colours = dict(re.findall(r"--([\w-]+): (#[0-9a-f]{6});", re.search(selector + r" \{(.*?)\n\}", STYLES, re.S).group(1)))
-        for ground in ("ground", "paper"):
-            for ink in ("ink", "muted", "moss", "critical", "high", "medium", "low"):
+        colours = dict(re.findall(r"--([\w-]+): (#[0-9a-f]{6});", re.search(selector + r" \{(.*?)\n\}", SHARED, re.S).group(1)))
+        for ground in ("bg", "raise"):
+            for ink in ("ink", "soft", "crit"):
                 assert contrast(colours[ink], colours[ground]) >= 4.5, (selector, ink, ground)
-            assert contrast(colours["line-strong"], colours[ground]) >= 3
-        for severity in ("critical", "high", "medium", "low"):
-            assert contrast(colours["ink"], colours[f"{severity}-tint"]) >= 4.5
-        assert contrast(colours["on-moss"], colours["moss"]) >= 4.5 and contrast(colours["ink"], colours["moss-tint"]) >= 4.5
+            assert contrast(colours["ink"], mixed(colours["tone"], colours[ground], 0.2)) >= 4.5  # a marked sentence
+            assert contrast(colours["ink"], mixed(colours["ink"], colours[ground], 0.15)) >= 4.5  # a quiet button
+            assert contrast(colours["tone"], colours[ground]) >= 3  # the focus ring
+        assert contrast(colours["btn-ink"], colours["btn"]) >= 4.5
 
 
 def test_motion_is_short_and_can_be_turned_off():
     for value in re.findall(r"(?:transition|animation)[\w-]*: ([^;]+);", STYLES):
         assert all(100 <= int(ms) <= 250 for ms in re.findall(r"(\d+)ms", value)), value
         assert not re.search(r"\b\d*\.?\d+s\b", value), value
-    assert "prefers-reduced-motion: reduce" in STYLES and "gradient" not in STYLES
+    assert "prefers-reduced-motion: reduce" in SHARED and "gradient" not in STYLES
 
 
 # Smaller promises
@@ -410,7 +422,7 @@ def test_undo_drops_the_answer_still_on_its_way():
 
 # Decisions beside the score
 
-SETTLED = "out.score = els.scoreValue.textContent; out.settled = els.settledText.hidden ? '' : els.settledText.innerHTML; out.hint = els.settledHint.hidden ? '' : els.settledHint.textContent;"
+SETTLED = "out.score = els.scoreValue.textContent; out.settled = els.settledText.hidden ? '' : els.settledText.textContent; out.hint = els.settledHint.hidden ? '' : els.settledHint.textContent;"
 HINT = "Add the answer to the spec to raise the score."
 
 
@@ -512,7 +524,7 @@ def test_text_that_was_not_understood_says_so():
 
 def test_an_issue_asks_for_its_decision_in_one_row():
     body = shown(rows(run(START + LIST)["html"])[0])[1]
-    assert re.findall(r"<dt>(.*?)</dt>", body) == ["Why", "To decide"]
+    assert re.findall(r"<dt>(.*?)</dt>", body) == ["To decide", "Why"]
     assert body.count("Fix") == 2  # the button and its label
 
 
