@@ -283,6 +283,7 @@ def _issue(finding: Finding, spec: Spec) -> SpecIssue:
     evidence = " / ".join(quotes)
     return SpecIssue(
         id=stable_id("issue", finding.type, finding.title, evidence),
+        rule=finding.rule,
         type=finding.type,
         severity=finding.severity if finding.sure else Severity.low,
         title=finding.title,

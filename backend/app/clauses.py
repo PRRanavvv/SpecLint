@@ -47,7 +47,7 @@ PARTICLES = {
     "cash": {"out"}, "top": {"up"}, "call": {"off"}, "send": {"back"}, "give": {"back"}, "lock": {"out"}, "add": {"up"},
 }
 OBJECT_AFTER_PREPOSITION = {
-    "sign up": {"for"}, "subscribe": {"to"}, "apply": {"for"}, "search": {"for"}, "reply": {"to"}, "respond": {"to"},
+    "sign up": {"for", "to"}, "subscribe": {"to"}, "apply": {"for"}, "search": {"for"}, "reply": {"to"}, "respond": {"to"},
     "comment": {"on"}, "vote": {"for", "on", "in"}, "listen": {"to"}, "opt out": {"of"}, "opt in": {"to"}, "log in": {"to", "into"},
     "sign in": {"to", "into"}, "register": {"for"}, "enrol": {"in", "on", "for"}, "enroll": {"in", "for"}, "participate": {"in"},
     "pay": {"for"}, "ask": {"for"}, "switch": {"to", "between"}, "navigate": {"to"}, "react": {"to"}, "unsubscribe": {"from"}, "donate": {"to"},
@@ -56,6 +56,11 @@ OBJECT_AFTER_PREPOSITION = {
 }
 
 ACTS_ON_PEOPLE = {"invite", "add", "remove", "assign", "notify", "email", "message", "contact", "block", "ban", "suspend", "approve", "promote", "tell", "ask", "remind", "call", "hire", "help", "warn", "alert", "deactivate"}
+# Adjectives that can follow the noun they describe: "make the album public".
+DESCRIBES_IT = {
+    "free", "present", "absent", "late", "early", "public", "private", "open", "shut", "blank", "empty", "full", "active", "inactive", "complete", "incomplete", "ready", "unavailable", "anonymous",
+    "mandatory", "optional", "visible", "invisible", "hidden", "unread", "unpaid", "safe", "clean", "correct", "wrong", "valid", "invalid", "online", "offline",
+}
 QUESTIONS = {"where", "whether", "how", "which", "what"}
 GIVING = {"give", "send", "assign", "offer", "show", "grant", "email", "pay", "issue", "lend", "sell", "award", "hand"}
 
@@ -233,10 +238,15 @@ def _parse_statement(statement: Statement, context: _Context) -> list[Clause]:
     return _share_objects(clauses)
 
 
+MAKE_SURE = re.compile(r"^(?:please )?(?:make|be) sure (?:that )?(?=\w+ \w)", re.I)
+
+
 def _expand(text: str) -> str:
     text = text.replace("’", "'")
     for short, full in (("'ll", " will"), ("'re", " are"), ("'ve", " have")):
         text = re.sub(rf"\b(\w+){short}\b", rf"\1{full}", text)
+    text = re.sub(r"(?<!\w)'([^'\n]{1,80})'(?!\w)", r'"\1"', text)  # the app says 'Seat taken'
+    text = MAKE_SURE.sub("", text)
     return re.sub(r"\b(it|that|there|he|she|who)'s\b", r"\1 is", text, flags=re.I)
 
 
@@ -381,8 +391,7 @@ def _simple_clause(text: str, condition: str, statement: Statement, context: _Co
         return None
     subject_tokens = tokens[: found.start]
     if not subject_tokens and found.start == 0:
-        verb, end = _verb_phrase(tokens, 0)
-        return _finish(statement, text, force or "imperative", (), "", False, False, verb, tokens, end, condition, context, certain=False)
+        return _finish(statement, text, force or "imperative", (), "", False, found.negative, found.verb, tokens, found.end, condition, context, certain=False)
     actors, note, exclusive, negative = _subject(subject_tokens, context)
     negative = negative != found.negative if negative else found.negative
 
@@ -518,12 +527,16 @@ def _agrees(tokens: list[str], index: int) -> bool:
     if after.endswith("ing"):
         return True
     if base in NOUN_VERBS and before not in SYSTEM_NOUNS | PRONOUNS:
-        return not after or after in DETERMINERS | QUANTIFIERS | PRONOUNS | PREPOSITIONS or after[:1].isdigit() or not is_plural(after) and base not in {"set"} and is_person(before)
+        return not after or after in DETERMINERS | QUANTIFIERS | PRONOUNS | PREPOSITIONS | SUBORDINATORS or after[:1].isdigit() or not is_plural(after) and base not in {"set"} and is_person(before)
     return True
 
 
 def _find_verb(tokens: list[str], imperative: bool = False) -> _Verb | None:
     lowered = [token.lower() for token in tokens]
+    refusal = 1 if lowered[:1] in (["never"], ["don't"]) else 2 if lowered[:2] == ["do", "not"] else 0
+    if imperative and refusal and lowered[refusal : refusal + 1] and lowered[refusal] in VERBS:  # "never show ads to children"
+        verb, end = _verb_phrase(tokens, refusal)
+        return _Verb(0, end, verb, "imperative", True)
     if imperative and tokens and _is_imperative(lowered):
         verb, end = _verb_phrase(tokens, 0)
         return _Verb(0, end, verb, "imperative")
@@ -553,10 +566,25 @@ def _find_verb(tokens: list[str], imperative: bool = False) -> _Verb | None:
                 base = base_of_present(lowered[index + 1]) or lowered[index + 1]
                 return _Verb(index, index + 2, base, "fact", True, known=base in VERBS)
             if _agrees(tokens, index):
+                if index == len(tokens) - 1 and (earlier := _compound_verb(tokens)) and earlier.start < index:
+                    return earlier  # "drafts replies to customer emails"
                 base = word if word in VERBS | {"have", "do"} else base_of_present(word) or singular(word)
                 verb, end = _verb_phrase(tokens, index, base)
                 return _Verb(index, end, verb, "fact", known=base in VERBS | STATIVE)
-    return _distant_verb(tokens)
+    return _compound_verb(tokens) or _distant_verb(tokens)
+
+
+def _compound_verb(tokens: list[str]) -> _Verb | None:
+    """"The assistant answers customer questions": the only verb is a word that is often a noun."""
+    for index in range(1, min(len(tokens) - 1, 5)):
+        word, before, after = (tokens[at].lower() for at in (index, index - 1, index + 1))
+        if not before.isalpha() or before in DETERMINERS | PREPOSITIONS | CONJUNCTIONS | QUANTIFIERS or not after.isalpha() or after in PREPOSITIONS | SUBORDINATORS | CONJUNCTIONS | BE:
+            continue
+        base = word if is_plural(before) and word in NOUN_VERBS else base_of_present(word) if not is_plural(before) else None
+        # "the account changes page" names a page; "answers customer questions" acts on several things
+        if base in NOUN_VERBS and any(is_plural(token) for token in tokens[index + 1 : index + 4]):
+            return _Verb(index, index + 1, base, "fact")
+    return None
 
 
 def _distant_verb(tokens: list[str]) -> _Verb | None:
@@ -656,13 +684,20 @@ def _verb_phrase(tokens: list[str], index: int, base: str | None = None) -> tupl
     while base is None and index < len(tokens) - 1 and (tokens[index].lower() in ADVERBS or tokens[index].lower().endswith("ly") and tokens[index].lower() not in VERBS):
         index += 1
     verb = base or tokens[index].lower()
-    if index + 1 < len(tokens) and tokens[index + 1].lower() in PARTICLES.get(verb, ()):
+    if index + 1 < len(tokens) and tokens[index + 1].lower() in PARTICLES.get(verb, ()) and not _starts_a_limit(verb, tokens[index + 1 :]):
         particle = tokens[index + 1].lower()
         return f"{verb} {particle}", index + 2
     return verb, index + 1
 
 
+def _starts_a_limit(verb: str, rest: list[str]) -> bool:
+    """"set up to 4 timers" sets timers, at most 4 of them."""
+    return verb not in {"sign", "scale", "top", "clock"} and bool(re.match(r"up to (?:\d|(?:two|three|four|five|six|seven|eight|nine|ten)\b)", " ".join(rest[:3]), re.I))
+
+
 def _separate_particle(verb: str, rest: list[str]) -> tuple[str, list[str]]:
+    if _starts_a_limit(verb, rest):
+        return verb, rest
     if rest and " " not in verb and rest[0].lower() in PARTICLES.get(verb, ()):
         return f"{verb} {rest[0].lower()}", rest[1:]
     return verb, rest
@@ -827,6 +862,12 @@ def _noun_phrase(tokens: list[str], start: int) -> tuple[NounPhrase | None, int]
         if words and base_of_participle(word) and word not in {"set", "read", "cut", "put", "run", "split"} and (after in PREPOSITIONS or not after and word.endswith("ed")):
             break
         if words and word in {"available", "due", "visible", "longer", "later", "sooner"}:
+            break
+        if words and word in DESCRIBES_IT and (not after or after in PREPOSITIONS | SUBORDINATORS | CONJUNCTIONS | ADVERBS | {"of"}) and words[-1].lower() != "general":
+            break  # "mark each student present", "cancel a trip free of charge"
+        if words and (word == "read-only" or word == "read" and after == "only"):
+            break
+        if words and word[0].isdigit() and singular(after) in MEASURES:  # "message each nurse 12 hours before"
             break
         words.append(tokens[index])
         index += 1

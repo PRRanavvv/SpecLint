@@ -17,38 +17,6 @@ from backend.app.analyzer import SpecInputError, analyze_spec
 
 CORPUS_DIR = Path(__file__).parent
 
-# Rules are identified by the issue title, the only thing that has stayed stable between versions.
-RULE_BY_TITLE = {
-    "Primary object could not be determined. Spec may be too vague to compile.": "primary_object",
-    "Actor is missing": "actor",
-    "Unverifiable language needs a measurable target": "vague",
-    "Supported file types are undefined": "file_types",
-    "Permission boundary is underspecified": "permission",
-    "Receiving party consent is unspecified": "consent",
-    "Destructive confirmation consent is ambiguous": "destructive",
-    "Invitation lifecycle is incomplete": "lifecycle",
-    "Lifecycle states are incomplete": "lifecycle",
-    "Data constraints are missing": "data_constraints",
-    "Failure behavior is not specified": "failure",
-    "Security and abuse controls are unstated": "security",
-    "Possible contradiction between universal and restrictive rules": "contradiction",
-    "Two rules contradict each other": "contradiction",
-    "Pronoun reference may be ambiguous": "pronoun",
-    "Shared content ownership after deletion is undefined": "shared_content",
-    "Member removal lifecycle is undefined": "member_removal",
-    "Protected member removal rules are undefined": "protected_members",
-    "File deletion permissions are underspecified": "uploader_delete",
-    "Shared file deletion semantics conflict": "shared_delete",
-    "Reset link lifecycle is incomplete": "reset_link",
-    "Password reset identity disclosure is undefined": "reset_identity",
-    "Password reuse rule is underspecified": "password_reuse",
-    "Post-reset session behavior is undefined": "auto_login",
-    "Public link lifecycle is incomplete": "public_link",
-    "No hard requirements detected": "no_hard_rules",
-    "An open question is still unanswered": "open_question",
-}
-
-
 @dataclass
 class Result:
     spec: dict
@@ -136,7 +104,7 @@ def summarize(results: list[Result]) -> dict:
 def _by_rule(issues) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for issue in issues:
-        found.setdefault(RULE_BY_TITLE.get(issue.title, issue.title), []).append(issue.evidence)
+        found.setdefault(issue.rule, []).append(issue.evidence)
     return found
 
 

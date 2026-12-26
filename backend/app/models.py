@@ -77,6 +77,7 @@ class SpecAnalysisRequest(BaseModel):
 
 class SpecIssue(BaseModel):
     id: str
+    rule: str = ""  # which check found it; the title is written for people and can change
     type: IssueType
     severity: Severity
     base_severity: Severity | None = None

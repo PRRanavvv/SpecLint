@@ -33,7 +33,7 @@ VERBS = set(
     type unassign unblock undo unfollow unfreeze uninstall unlink unlock unpublish unsubscribe update upgrade upload upvote use
     validate verify view visit void vote wait want warn watch withdraw work write zoom boot nuke roll plot revert scroll hand
     allocate archive bid book check close comment downgrade grow heat help listen look navigate opt participate react reach
-    recalculate reconcile regenerate remap rewrite tell text tap try unlist unmute unpin unshare vary weigh
+    borrow hire page rent ring say recalculate reconcile regenerate remap rewrite tell text tap try unlist unmute unpin unshare vary weigh
     """.split()
 )
 
@@ -43,7 +43,7 @@ NOUN_VERBS = (
     access alert answer award ban block book call cancel change charge chat check claim click comment contact control copy count
     display draft drop email end estimate exchange export file filter flag format grade grant group highlight hold import invite
     issue label last launch lead limit link list load lock log mail mark match measure message name number offer open order
-    pass pause pin place play post preview process produce purchase query queue rank rate reach record refund release report
+    page pass pause pin place play post preview process produce purchase query queue rank rate reach record refund release report
     request reserve return review reward route sale scan schedule score search set share ship sign split stand
     state store stream support swap switch tag test tip top trace track train transfer trigger turn type update
     upgrade upload view visit vote wait 
@@ -70,7 +70,7 @@ DOUBLES = set(
 STATIVE = set(
     """appear be become belong contain cost equal exceed exist fail gain get have include know last lose match mean need own
     reach receive remain require see seem stay support want work expire end leave respond happen depend load decline close show
-    arrive bounce pass run""".split()
+    arrive bounce pass run go""".split()
 )
 # Verbs whose text after them describes the subject: "should feel modern".
 COPULAR = {"feel", "seem", "remain", "stay", "become", "sound", "appear", "look"}
@@ -162,7 +162,7 @@ def singular(word: str) -> str:
     lowered = word.lower()
     if lowered in IRREGULAR_PLURALS:
         return IRREGULAR_PLURALS[lowered]
-    if lowered in SAME_IN_SINGULAR or lowered.endswith(("ss", "us", "is", "'s")) or len(lowered) < 4 or not lowered.endswith("s"):
+    if lowered in SAME_IN_SINGULAR or lowered.endswith(("ss", "us", "is", "'s")) or len(lowered) < 3 or lowered in {"has", "was", "yes"} or not lowered.endswith("s"):
         return word
     if lowered.endswith("ies"):
         return word[:-3] + "y"
