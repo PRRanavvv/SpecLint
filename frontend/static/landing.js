@@ -831,7 +831,33 @@ void main() {
     redrawPile();
     redrawStrata();
   }
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", newTheme);
+
+  // The same control and the same saved choice as in the tool. Without a choice, the page follows the system.
+  const themeToggle = $("#themeToggle");
+  const systemDark = matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : systemDark.matches);
+
+  function nameToggle() {
+    const action = `Switch to ${isDark() ? "light" : "dark"} theme`;
+    themeToggle.setAttribute("aria-label", action);
+    themeToggle.title = action;
+  }
+
+  themeToggle.addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try {
+      localStorage.setItem("speclint-stone-theme", root.dataset.theme);
+    } catch {
+      // Storage is blocked, so the choice lasts until the page is closed.
+    }
+    nameToggle();
+    newTheme();
+  });
+  systemDark.addEventListener("change", () => {
+    nameToggle();
+    newTheme();
+  });
+  nameToggle();
 
   showChoice();
   aim();

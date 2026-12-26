@@ -136,7 +136,7 @@
 .last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
 
 /* Without JavaScript everything is there to read, and nothing pretends to work. */
-:root:not([data-js]) :is(.box, .seg, .steps, .plot svg, #pile, .lab) { display: none; }
+:root:not([data-js]) :is(.theme, .box, .seg, .steps, .plot svg, #pile, .lab) { display: none; }
 :root:not([data-js]) .rows button { cursor: auto; }
 :root:not([data-js]) .others > div { padding-top: 24px; }
 :root:not([data-js]) .proof :is(h2, .d), :root:not([data-js]) .pair p { min-height: 0; }

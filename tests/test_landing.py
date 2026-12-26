@@ -126,7 +126,8 @@ def test_an_idea_never_goes_into_an_address():
     box = part(r"(<form.*?</form>)")
     assert "name=" not in box  # a form without JavaScript sends only what has a name
     assert re.findall(r"location\.assign\((.*?)\)", SCRIPT) == ['"/app"']
-    assert not re.search(r"fetch\(|XMLHttpRequest|sendBeacon|localStorage", SCRIPT)
+    assert not re.search(r"fetch\(|XMLHttpRequest|sendBeacon", SCRIPT)
+    assert re.findall(r"localStorage\.\w+\(.*\)", SCRIPT) == ['localStorage.setItem("speclint-stone-theme", root.dataset.theme)']  # only the theme is kept
 
 
 def test_the_page_reads_without_javascript():
@@ -135,7 +136,7 @@ def test_the_page_reads_without_javascript():
         assert wanted in text
     # Only the parts that need JavaScript are hidden without it, and anything folded away waits for it.
     without = re.findall(r":root:not\(\[data-js\]\) :is\((.*?)\) \{ display: none; \}", STYLES)
-    assert without == [".box, .seg, .steps, .plot svg, #pile, .lab"]
+    assert without == [".theme, .box, .seg, .steps, .plot svg, #pile, .lab"]
     for rule in re.findall(r"^(.*?) \{[^}]*(?:display: none|visibility: hidden)", STYLES, re.M):
         if re.search(r"\[data-pane\]|\.rows|\.pair|\.others", rule):
             assert all("[data-js]" in one for one in rule.split(", ")), rule
@@ -145,6 +146,15 @@ def test_the_dark_theme_is_the_same_however_it_was_chosen():
     system = re.search(r':root:not\(\[data-theme="light"\]\) \{(.*?)\}', STYLES, re.S).group(1)
     chosen = re.search(r':root\[data-theme="dark"\] \{(.*?)\}', STYLES, re.S).group(1)
     assert system.split() == chosen.split()
+
+
+def test_the_switch_uses_the_tools_control_and_saved_choice():
+    tool, tool_script = ((STATIC / name).read_text(encoding="utf-8") for name in ("index.html", "app.js"))
+    icon = r'id="themeToggle".*?(<svg.*?</svg>)'
+    assert re.findall(r"<[^>]+>", re.search(icon, PAGE, re.S).group(1)) == re.findall(r"<[^>]+>", re.search(icon, tool, re.S).group(1))
+    for name in ("speclint-stone-theme", "Switch to ${"):
+        assert name in SCRIPT and name in tool_script
+    assert '"speclint-stone-theme"' in re.search(r"<script>(.*?)</script>", PAGE, re.S).group(1)  # before the page is drawn
 
 
 def test_both_pages_are_served():
