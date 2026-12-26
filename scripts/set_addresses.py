@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 import re
 
-STATIC = Path(__file__).resolve().parents[1] / "frontend" / "static"
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / "frontend" / "static"
 
 
 def _origin(address: str) -> str:
@@ -17,7 +18,7 @@ def _origin(address: str) -> str:
     return address.rstrip("/")
 
 
-def set_addresses(site: str, api: str, folder: Path = STATIC) -> None:
+def set_addresses(site: str, api: str, folder: Path = STATIC, readme: Path = ROOT / "README.md") -> None:
     site, api = _origin(site), _origin(api)
     page = (folder / "index.html").read_text(encoding="utf-8")
     for name, value in (("og:url", f"{site}/"), ("og:image", f"{site}/static/share.png")):
@@ -26,6 +27,10 @@ def set_addresses(site: str, api: str, folder: Path = STATIC) -> None:
             raise ValueError(f"index.html should have exactly one {name}")
     config = (folder / "config.js").read_text(encoding="utf-8")
     config = re.sub(r"\{.*\}", lambda _: json.dumps({"apiBaseUrl": api}, indent=2), config, flags=re.S)
+    about, found = re.subn(r"(?m)^Demo: .*$", f"Demo: {site}", readme.read_text(encoding="utf-8"))
+    if found != 1:
+        raise ValueError("README.md should have exactly one line that starts with Demo:")
+    readme.write_text(about, encoding="utf-8", newline="\n")
     (folder / "index.html").write_text(page, encoding="utf-8", newline="\n")
     (folder / "config.js").write_text(config, encoding="utf-8", newline="\n")
 
@@ -36,4 +41,4 @@ if __name__ == "__main__":
     options.add_argument("--api", required=True, help="where the API is, for example https://your-service.onrender.com")
     chosen = options.parse_args()
     set_addresses(chosen.site, chosen.api)
-    print("Wrote index.html and config.js. Commit both.")
+    print("Wrote index.html, config.js and README.md. Commit all three.")

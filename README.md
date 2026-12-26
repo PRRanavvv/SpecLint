@@ -1,191 +1,110 @@
 # SpecLint
 
-SpecLint is a simple web app that helps people write better product requirements before development starts.
+SpecLint reads a product spec and points out what it leaves out: who may do something, what happens when it fails, rules that contradict each other, and words nobody can test. Each issue quotes the sentence that caused it.
 
-A product requirement is the note that explains what a feature should do. The problem is that many requirements sound clear at first, but they still miss important details like permissions, edge cases, error handling, or what should happen after a user takes an action.
+It works by rules, not by a language model. The same spec always gives the same report.
 
-SpecLint reads that requirement and gives feedback, almost like a spell checker for product specs.
+Demo: not deployed yet
 
-## What The Project Does
+![A spec about transferring a workspace, scored 45 out of 100, with four issues listed beside it](docs/speclint.png)
 
-SpecLint helps turn a rough feature idea into something easier for a developer, designer, or product manager to understand.
+## What it does
 
-It can:
+- Scores a spec out of 100 and lists its issues, worst first.
+- Keeps findings it is unsure about in a separate group that does not affect the score.
+- Lets you fix an issue in the text, record a decision, or accept the risk until a date.
+- Writes acceptance tests, a rewrite with the open questions marked, and a map from each sentence to its tests and issues.
+- Takes the domain and the strictness into account. A missing permission rule weighs more in fintech than in an internal tool.
 
-- Find unclear words like "simple", "fast", "safe", or "easy"
-- Point out missing edge cases and failure situations
-- Check if user roles and permissions are not explained well
-- Give the spec a score out of 100
-- Show issues by severity, from low to critical
-- Generate acceptance tests in a Given/When/Then format
-- Rewrite the requirement into a cleaner version
-- Keep a short run history so the user can compare improvements
-- Save product decisions when a warning needs a team call
-- Let users accept a warning with an owner, reason, and expiry date
-- Store accepted risks in a backend decision log
-- Use evidence hashing to tell when an accepted risk needs review again
-- Tune warning severity by project domain and risk overlays
-- Show a score bar that makes the spec quality easy to scan
-- Support both light theme and dark theme
+## How it works
 
-The goal is not to replace thinking. The goal is to help catch weak spots before they become bugs later.
+1. `statements.py` splits the text into sentences, list items and table rows.
+2. `clauses.py` reads each one as who, may or must, does what, to what, and under which condition.
+3. `rules.py` and `contradictions.py` look for gaps in those clauses and for pairs that cannot both hold.
+4. `analyzer.py` scores the result, and `acceptance.py` writes the tests.
 
-## Why I Built It
+The API is FastAPI with SQLite. The page is plain HTML, CSS and JavaScript with no build step. It opens with a sample report that `scripts/build_sample.py` writes with the real analyzer, so there is something to read while a sleeping server starts.
 
-When a feature is not explained clearly, the team can build the wrong thing even if the code is good. A small missing detail in the requirement can become a big problem during development.
+## Run it locally
 
-SpecLint tries to solve that by asking:
-
-- Who is allowed to do this?
-- What happens if something fails?
-- What should the system do after the action is complete?
-- Are there any security or permission problems?
-- Can this requirement actually be tested?
-
-This makes the spec more useful before anyone starts building.
-
-## How To Use It
-
-1. Enter a title for the feature.
-2. Paste or write the product requirement.
-3. Choose a strictness mode.
-4. Choose a project domain, such as general, fintech, health, e-commerce, or internal tooling.
-5. Turn on any risk overlays that matter, such as payments, PII, auth, public sharing, or high availability.
-6. Click Analyze.
-7. Read the score, issues, acceptance tests, and rewritten spec.
-8. Improve the requirement and run it again.
-
-There are three strictness modes:
-
-- Lenient: best for early ideas
-- Balanced: best for normal planning
-- Ruthless: best before handing the spec to engineers
-
-The domain setting helps SpecLint judge the stakes of the feature. For example, a missing permission rule is more serious in a fintech or payments flow than in a small internal dashboard. When SpecLint changes a warning because of this context, the issue shows a short note explaining why.
-
-## Example
-
-Input:
-
-```text
-Users can invite teammates to a workspace. Guests can view projects.
-```
-
-SpecLint may point out that the requirement does not explain:
-
-- Who is allowed to invite people
-- What happens if an invite expires
-- Whether guests can edit or only view
-- What tests should prove the feature works
-
-Then it suggests a clearer version of the spec.
-
-## Run The Project Locally
-
-First, make sure Python is installed. Then run:
+You need Python 3.11 or newer.
 
 ```powershell
-python -m uvicorn backend.app.main:app --reload --port 8000
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn backend.app.main:app --port 8000 --no-proxy-headers
 ```
 
-Open this in the browser:
+On macOS or Linux, activate with `source .venv/bin/activate`. Then open http://127.0.0.1:8000.
 
-```text
-http://127.0.0.1:8000
+To run the tests and the linter, which also need Node 20 or newer:
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check .
 ```
 
-## Deploying The Project
+After changing a rule or an example, write the sample again with `python -m scripts.build_sample`. A test fails if you forget.
 
-The project has two parts:
+[DEPLOY.md](DEPLOY.md) has the steps for hosting the page on Vercel and the API on Render.
 
-- The frontend, which is the page the user sees
-- The backend, which checks the spec and sends back the results
+## What is stored, and for how long
 
-Netlify can host the frontend. Render can host the backend.
+**In your browser**, until you clear the site's data: your last 12 runs with their text, your decisions and accepted risks, the theme, and a random key that stands for this browser.
 
-For Netlify:
+**On the server**, for 30 days after the last change:
 
-- Keep `netlify.toml` in the project root
-- Publish the `frontend/` folder
-- Set `SPECLINT_API_BASE_URL` to the Render backend URL
+- your decisions and accepted risks, with the name and note you typed and the sentence they are about
+- hashes of the key, the spec and its title
 
-Example:
+The spec itself is analyzed and not saved. The demo runs on Render's free plan, which wipes its disk whenever the service restarts or goes to sleep, so server records there usually last much less than 30 days. The copy in your browser stays.
 
-```text
-SPECLINT_API_BASE_URL=https://speclint-api.onrender.com
-```
+To limit how often one visitor can ask, the server keeps the visitor's IP address in memory for about a minute. Vercel and Render keep their own request logs.
 
-For Render, use these settings:
+A share link holds the whole report after the `#`, which browsers do not send to the server. Anyone with the link can read it.
 
-```text
-Build command: pip install -r requirements.txt
-Start command: python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
-Health check: /api/health
-```
+This is a public demo without accounts. Don't paste confidential specs.
 
-After deployment, this URL should return a simple health response:
+## How well it works
 
-```text
-https://your-service.onrender.com/api/health
-```
+An issue counts as found only when it is scored. Anything scored that the labels don't allow counts as a false alarm.
 
-Expected response:
+**Specs it had never seen.** Four batches were written and labelled before their first run. These are those first runs, before any rule was changed because of them.
 
-```json
-{"status":"ok","app":"SpecLint"}
-```
+| Batch | Specs | Issues found | False alarms | Good specs that passed | Actor and object read correctly |
+|---|---|---|---|---|---|
+| 1 | 24 | 27 of 32 | 1 | 8 of 9 | 20 of 23 |
+| 2 | 24 | 31 of 32 | 2 | 6 of 8 | 20 of 23 |
+| 3 | 20 | 20 of 21 | 2 | 5 of 7 | 17 of 19 |
+| 4 | 20 | 18 of 23 | 2 | 8 of 10 | 15 of 19 |
+| All | 88 | 96 of 108 | 7 | 27 of 34 | 72 of 84 |
 
-## Tech Used
+**Specs the rules were tuned on.** All 224 specs in [tests/corpus](tests/corpus), the four batches included. These numbers show that nothing broke. They say nothing about new specs.
 
-SpecLint uses:
+| Specs | Issues found | False alarms | Good specs that passed | Actor and object read correctly |
+|---|---|---|---|---|
+| 224 | 247 of 249 | 0 | 90 of 90 | 166 of 173 |
 
-- FastAPI for the backend API
-- SQL with SQLite for the local decision log
-- HTML, CSS, and JavaScript for the frontend
-- Python rule logic for analyzing requirements
-- Evidence hashing to detect meaningful spec changes
-- Domain-aware severity rules for fintech, health, e-commerce, internal tooling, and risk overlays
-- Unit tests to check that the main features still work
+The same author wrote the rules, the specs and the labels, so even the first runs are kinder than an independent test.
 
-It does not need an API key or an online AI model for the current version. The analysis is built into the project.
+<!-- HOLDOUT RESULT: goes here after the one run on tests/holdout.json. Report it as it is and don't tune to it. -->
+**Holdout.** Not run yet.
 
-The interface uses a calm "Stone path" color palette and IBM Plex Sans typography. The goal is to make the app feel steady and professional, not flashy, so product and engineering teams can focus on the warnings and decisions.
+## Known limitations
 
-## Project Structure
+- **Contradictions are only partly detected.** SpecLint compares rules about the same action or the same thing. It misses conflicts that need counting or following events across sentences, such as:
+  - "A team can have up to 8 players" and "Coaches can add a ninth".
+  - "Drivers can edit the address" and "The address cannot be changed after dispatch. Drivers receive it at dispatch."
+  - "Rooms are available only to residents" and "Visitors can book rooms".
+- When a general ban meets a narrower permission, such as "Members can't change roles" and "Everyone can change their own role", the conflict is listed as worth checking and not scored.
+- A high score means that no rule found a gap. It does not mean that the spec is right or complete.
+- It reads English only, one feature at a time, up to 12,000 characters.
+- It accepts some text that isn't a spec, such as a shopping list that starts with a verb.
+- In long sentences it can take the wrong person or thing as the main one. The "Read as" line shows what it understood.
+- The request limit counts per network address, so people behind one office connection share it. It assumes a single server process.
 
-```text
-backend/app/        Main backend code
-backend/data/       Local database storage
-frontend/static/    Web page, styles, and browser logic
-tests/              Project tests
-schema.sql          Database starter file
-netlify.toml        Netlify setup
-render.yaml         Render setup
-```
+## License
 
-## API Routes
-
-These are the main backend routes:
-
-```text
-GET  /api/health
-GET  /api/examples
-POST /api/analyze
-GET  /api/suppressions
-POST /api/suppressions
-PATCH /api/suppressions/{id}/reconfirm
-PATCH /api/suppressions/{id}/reopen
-GET  /api/decisions
-POST /api/decisions
-PATCH /api/decisions/{id}/reconfirm
-PATCH /api/decisions/{id}/reopen
-GET  /api/decisions/export
-```
-
-Most users do not need to call these directly. The website uses them in the background to analyze specs, apply the selected domain and risk overlays, keep the accepted-risk log in sync, save requirement decisions, and mark older decisions as needing review when the spec text changes in a meaningful way.
-
-## Current Status
-
-SpecLint is an MVP, which means it is a working first version. It already gives useful feedback without needing any paid API. A future version could add an AI review step, but the current version is meant to stay simple, fast, and explainable.
-
-The decision log keeps accepted risks and product decisions attached to spec versions. If only punctuation or casing changes, SpecLint keeps the decision active. If the actual evidence text changes, it marks that decision as `pending_review` so the owner can reconfirm it or reopen the warning.
+[MIT](LICENSE), copyright 2026 Pranav Rana. The IBM Plex Sans font has its own [license](frontend/static/fonts/LICENSE.txt).

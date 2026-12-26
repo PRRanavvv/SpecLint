@@ -74,16 +74,18 @@ def test_a_link_to_the_page_has_a_title_a_text_and_a_picture():
 def copy_of_the_site(folder):
     for name in ("index.html", "config.js"):
         (folder / name).write_bytes((STATIC_PATH / name).read_bytes())
+    (folder / "README.md").write_bytes((ROOT / "README.md").read_bytes())
     return folder
 
 
 def test_both_addresses_are_set_with_one_command_and_can_be_changed(tmp_path):
     site = copy_of_the_site(tmp_path)
     for name in ("first", "second"):
-        set_addresses(f"https://{name}.example/", f"https://{name}-api.example/", site)
+        set_addresses(f"https://{name}.example/", f"https://{name}-api.example/", site, site / "README.md")
         page, config = ((site / file).read_text(encoding="utf-8") for file in ("index.html", "config.js"))
         assert f'property="og:url" content="https://{name}.example/"' in page
         assert f'property="og:image" content="https://{name}.example/static/share.png"' in page
+        assert f"\nDemo: https://{name}.example\n" in (site / "README.md").read_text(encoding="utf-8")
         assert json.loads(re.search(r"\{.*\}", config, re.S).group(0)) == {"apiBaseUrl": f"https://{name}-api.example"}
     assert "first.example" not in page and "first-api" not in config
 
@@ -93,7 +95,7 @@ def test_an_address_that_would_not_work_is_refused(tmp_path, address):
     site = copy_of_the_site(tmp_path)
     before = (site / "index.html").read_bytes()
     with pytest.raises(ValueError):
-        set_addresses(address, "https://api.example", site)
+        set_addresses(address, "https://api.example", site, site / "README.md")
     assert (site / "index.html").read_bytes() == before
 
 
