@@ -571,7 +571,7 @@ def _member_removal(spec: Spec) -> Iterator[Finding]:
     if not removals:
         return
     where = (removals[0].statement,)
-    who = removals[0].object.label
+    who = re.sub(r"\bpeople$", "person", removals[0].object.label)
     if not any(_after_removal(spec, removals[0], statement) for statement in spec.matching(r"\b(?:rejoin|re-?invited?|(?:created|owned) content|their (?:files|work|content|projects|tasks|comments|data)|reassigned)\b")):
         yield Finding(
             "member_removal", IssueType.lifecycle_gap, Severity.high, "Member removal lifecycle is undefined", where,

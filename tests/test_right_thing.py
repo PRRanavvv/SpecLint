@@ -267,3 +267,8 @@ def test_a_complete_public_link_is_not_asked_about(text):
 ])
 def test_accepting_the_thing_itself_is_consent(text):
     assert CONSENT not in _issues(text)
+
+
+def test_a_removed_group_of_people_is_one_person():
+    issue = _issues("Leaders can remove people from a project.")[REMOVED]
+    assert "a people" not in issue.why_it_matters and "removed person" in issue.test_prompt
