@@ -17,7 +17,7 @@ from scripts import build_landing
 ROOT = Path(__file__).parents[1]
 STATIC = ROOT / "frontend" / "static"
 PAGE = (STATIC / "landing.html").read_text(encoding="utf-8")
-STYLES = (STATIC / "landing.css").read_text(encoding="utf-8")
+STYLES = "".join((STATIC / name).read_text(encoding="utf-8") for name in ("site.css", "landing.css"))
 SCRIPT = (STATIC / "landing.js").read_text(encoding="utf-8")
 SPEC = "Students can create a group chat for their project. Anyone in the group can add or remove people. Messages should load fast."
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")

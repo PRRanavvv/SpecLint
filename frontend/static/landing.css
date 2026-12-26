@@ -1,169 +1,8 @@
-@font-face {
-  font-family: Geologica;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/static/fonts/Geologica-Latin.woff2") format("woff2");
-}
-
-/* Takes the same room as Geologica, so nothing moves when it arrives. */
-@font-face {
-  font-family: "Geologica Fallback";
-  src: local("Arial"), local("Liberation Sans"), local("Roboto");
-  size-adjust: 107%; /* measured on this page's own text */
-}
-
-:root {
-  color-scheme: light;
-  --bg: #d3cdc5;
-  --raise: #dcd7d0;
-  --ink: #2a2420;
-  --soft: #574e46;
-  --line: #b5ada3;
-  --deep: #352d27;
-  --on: #ebe6df;
-  --on-soft: #b8aea3;
-  --deep-line: #544a42;
-  --tone: #5b4635;
-  --crit: #7d2f22;
-  --btn: #352d27;
-  --btn-ink: #ebe6df;
-  --bad: #7a4a30;
-  --good: #67706b;
-  --shade: 0.36;
-  --stone-1: #6f4c37;
-  --stone-2: #a39a8f;
-  --stone-3: #ebe4d9;
-  --still: url("/static/block-light.webp");
-  --still-turned: url("/static/block-light-start.webp");
-}
-
-/* Twice: once for the system's choice, once for the one made in the tool. Keep them the same. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #24201d;
-    --raise: #2d2824;
-    --ink: #e9e3db;
-    --soft: #b3a99e;
-    --line: #453d37;
-    --deep: #181513;
-    --on: #e9e3db;
-    --on-soft: #a79c91;
-    --deep-line: #3a332d;
-    --tone: #c9a27e;
-    --crit: #e09a86;
-    --btn: #e4dcd1;
-    --btn-ink: #24201d;
-    --bad: #cf9470;
-    --good: #a3b0a9;
-    --shade: 0.6;
-    --stone-1: #8b5f45;
-    --stone-2: #857c73;
-    --stone-3: #d3c8ba;
-    --still: url("/static/block-dark.webp");
-    --still-turned: url("/static/block-dark-start.webp");
-  }
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #24201d;
-  --raise: #2d2824;
-  --ink: #e9e3db;
-  --soft: #b3a99e;
-  --line: #453d37;
-  --deep: #181513;
-  --on: #e9e3db;
-  --on-soft: #a79c91;
-  --deep-line: #3a332d;
-  --tone: #c9a27e;
-  --crit: #e09a86;
-  --btn: #e4dcd1;
-  --btn-ink: #24201d;
-  --bad: #cf9470;
-  --good: #a3b0a9;
-  --shade: 0.6;
-  --stone-1: #8b5f45;
-  --stone-2: #857c73;
-  --stone-3: #d3c8ba;
-  --still: url("/static/block-dark.webp");
-  --still-turned: url("/static/block-dark-start.webp");
-}
-
-/* Base */
-
-* { box-sizing: border-box; min-width: 0; }
-html { scroll-behavior: smooth; scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 340 16px/1.6 Geologica, "Geologica Fallback", system-ui, sans-serif;
-  overflow-x: clip;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* A fine, still grain keeps every surface matte. It is black at 0 to 3%, so it needs no blending. */
-body::after { content: ""; position: fixed; inset: 0; z-index: 9; pointer-events: none; background: url("/static/grain.png") 0 0 / 200px; }
-
-h1, h2, h3, p, ul, figure { margin: 0; padding: 0; }
-ul { list-style: none; }
-h1, h2 { font-weight: 380; letter-spacing: -0.028em; text-wrap: balance; }
-h1 { font-size: clamp(34px, 3.7vw, 52px); line-height: 1.1; }
-h2 { font-size: clamp(26px, 2.5vw, 36px); line-height: 1.18; }
-h3 { font-size: 16px; font-weight: 500; }
-b, .btn, label { font-weight: 500; }
-i, em { font-style: normal; }
-a { color: inherit; text-decoration-color: var(--line); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-a:hover { text-decoration-color: currentColor; }
-button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
-:focus-visible { outline: 2px solid var(--tone); outline-offset: 3px; }
-
-.wrap { max-width: 1240px; margin: auto; padding: 0 32px; }
-.soft { color: var(--soft); }
-.small { font-size: 14px; line-height: 1.55; }
-.skip { position: absolute; left: 32px; top: -80px; z-index: 10; padding: 10px 16px; border-radius: 10px; background: var(--btn); color: var(--btn-ink); }
-.skip:focus { top: 10px; }
-
-.btn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  min-height: 46px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--btn);
-  color: var(--btn-ink);
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background 0.2s, transform 0.2s;
-}
-.btn:hover { background: color-mix(in srgb, var(--btn) 84%, var(--tone)); }
-.btn:active { transform: translateY(1px); }
-
-/* A row of choices, one of which is on */
-.seg { display: flex; gap: 4px; width: fit-content; max-width: 100%; margin: 22px 0 14px; padding: 4px; border-radius: 12px; background: var(--raise); }
-.seg label { position: relative; cursor: pointer; }
-.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.seg span { display: flex; align-items: center; min-height: 40px; padding: 0 17px; border-radius: 9px; color: var(--soft); font-size: 15px; transition: background 0.25s, color 0.25s; }
-.seg input:checked + span { background: var(--btn); color: var(--btn-ink); }
-.seg input:focus-visible + span { outline: 2px solid var(--tone); outline-offset: 2px; }
-
-/* Header */
-
-.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 95%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.top .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
-.mark { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 520; letter-spacing: -0.01em; text-decoration: none; }
-.top nav { display: flex; gap: 26px; }
-.top nav a { color: var(--soft); font-size: 14.5px; text-decoration: none; }
-.top nav a:hover { color: var(--ink); }
-.top .btn { min-height: 40px; padding: 0 16px; font-size: 14.5px; }
+/* The landing page. Colours, type, buttons and the header are in site.css, which the tool uses too. */
 
 /* The idea and the block */
 
-.story { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 24px; scroll-margin-top: 80px; }
+.story { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 24px; }
 .text { grid-column: 1; }
 .stage { position: relative; grid-column: 2; grid-row: 1 / span 2; }
 .pin { position: sticky; top: 64px; height: calc(100svh - 64px); margin-right: max(-32px - max(0px, (100vw - 1240px) / 2), -400px); overflow: hidden; container-type: size; }
@@ -233,7 +72,7 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
   background: var(--deep);
   color: var(--on);
 }
-.graph { padding: 88px 0 84px; }
+.graph { padding: 88px 0 84px; scroll-margin-top: 64px; }
 .graph .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: center; }
 .graph .in { max-width: 42ch; margin-top: 16px; color: var(--soft); }
 .plot { grid-row: span 2; }
@@ -281,7 +120,7 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 .proof .seg { margin: 20px 0 0; }
 .proof .src { margin-top: 14px; color: var(--soft); font-size: 14px; }
 [data-study][hidden] { display: none; }
-#limits { scroll-margin-top: 110px; }
+#limits { scroll-margin-top: 96px; }
 .res { margin-top: 26px; }
 .res li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 24px; padding: 19px 0; border-top: 1px solid var(--line); }
 .res li:last-child { border-bottom: 1px solid var(--line); }
@@ -295,8 +134,6 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 .end { position: relative; isolation: isolate; padding: 84px 0 28px; overflow: hidden; }
 #strata { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
 .last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
-.foot { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 76px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
-.foot span { margin-right: auto; }
 
 /* Without JavaScript everything is there to read, and nothing pretends to work. */
 :root:not([data-js]) :is(.box, .seg, .steps, .plot svg, #pile, .lab) { display: none; }
@@ -309,20 +146,19 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 }
 
 @media (max-width: 860px) {
-  .wrap { padding: 0 20px; }
-  .skip { left: 20px; }
-
+  :root { --block: 36svh; } /* the height of the block, which stays above the text */
   .story { display: block; }
-  .stage { position: sticky; top: 58px; z-index: 2; height: 36svh; margin: 0 -20px; background: linear-gradient(var(--bg) 90%, transparent); }
+  .stage { position: sticky; top: 58px; z-index: 2; height: var(--block); margin: 0 -20px; background: linear-gradient(var(--bg) 90%, transparent); }
   .pin { position: static; height: 100%; margin: 0; }
   .hint { display: none; }
   .hero { min-height: 0; padding: 10px 0 48px; }
   .hero > p { margin-top: 14px; font-size: 16.5px; }
   .box { margin-top: 22px; }
-  .how { min-height: 0; padding: 20px 0 64px; scroll-margin-top: calc(36svh + 58px); }
+  .box textarea { height: 100px; }
+  .how { min-height: 0; padding: 20px 0 64px; scroll-margin-top: calc(var(--block) + 58px); }
   .seg span { min-height: 44px; padding: 0 15px; }
-  .rows button { padding: 11px 0; scroll-margin-top: 36svh; }
-  #idea { scroll-margin-top: calc(36svh + 90px); }
+  .rows button { padding: 11px 0; scroll-margin-top: var(--block); }
+  #idea { scroll-margin-top: calc(var(--block) + 90px); }
 
   .graph { padding: 60px 0 48px; }
   .graph .wrap { grid-template-columns: minmax(0, 1fr); }
@@ -340,9 +176,8 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
   .foot span { flex: 1 0 100%; }
 }
 
-@media (max-width: 700px) {
-  .top nav a:not(.keep) { display: none; }
-  .top .wrap { height: 58px; gap: 18px; }
+@media (max-width: 860px) and (max-height: 760px) {
+  :root { --block: 32svh; }
 }
 
 @media (max-width: 660px) {
@@ -351,8 +186,8 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 
 /* A thumb needs 44px. These grow without moving anything. */
 @media (pointer: coarse) {
-  .mark, .top nav a, .top .btn, .data summary, .src a, .foot a { position: relative; }
-  .mark::after, .top nav a::after, .top .btn::after, .data summary::after, .src a::after, .foot a::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+  .data summary, .src a { position: relative; }
+  .data summary::after, .src a::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
 }
 
 @media (min-width: 861px) and (max-height: 760px) {
@@ -374,18 +209,13 @@ button, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 
 /* A phone on its side, or a page zoomed in a lot: the block would cover half of what is left to read. */
 @media (max-width: 860px) and (max-height: 480px) {
-  .top, .stage { position: static; }
+  .stage { position: static; }
   .stage { height: 60svh; }
   .how, #idea, .rows button { scroll-margin-top: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; animation: none !important; }
-}
-
 @media (forced-colors: active) {
-  .seg input:checked + span, .steps button[aria-pressed="true"] span { outline: 2px solid Highlight; }
+  .steps button[aria-pressed="true"] span { outline: 2px solid Highlight; }
   .cells i { border: 1px solid CanvasText; }
   .cells .y { background: Highlight; forced-color-adjust: none; }
 }
