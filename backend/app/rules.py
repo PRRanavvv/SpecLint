@@ -171,9 +171,14 @@ MAYBE_VAGUE = re.compile(r"(?<!^)\b(?P<word>simple|quick|fast|easy|nice|good|eff
 FILE_TYPES = re.compile(r"\b(?:common|various|standard|popular|usual|typical|most|all major)\s+(?:file|image|document|video|audio|media)?\s*(?:types?|formats?)\b", re.I)
 
 
+def _apart_from_reason(text: str) -> str:
+    """"simple so nobody gets lost" -> "simple, so nobody gets lost", as the patterns below expect."""
+    return re.sub(r"(?<=[\w)])\s+(?=(?:so|because)\b)", ", ", text, flags=re.I)
+
+
 def _vague(spec: Spec) -> Iterator[Finding]:
     for statement in spec.statements:
-        text = re.sub(r"\"[^\"]*\"|“[^”]*”|\bso that\b.*|\bin order to\b.*", " ", statement.stated).strip()
+        text = _apart_from_reason(re.sub(r"\"[^\"]*\"|“[^”]*”|\bso that\b.*|\bin order to\b.*", " ", statement.stated).strip())
         if FILE_TYPES.search(text):
             yield Finding(
                 "file_types", IssueType.unverifiable_claim, Severity.medium, f"'{FILE_TYPES.search(text).group(0)}' can't be tested", (statement.index,),
@@ -223,7 +228,7 @@ A_RATE = r"\b(?:at most|up to|no more than|maximum(?: of)?|only|limited to|more 
 def _undefined_term(spec: Spec) -> Iterator[Finding]:
     """"When something important happens" and "don't spam them" leave the decision to whoever builds it."""
     for statement in spec.statements:
-        text = re.sub(r"\"[^\"]*\"|“[^”]*”", " ", statement.stated)
+        text = _apart_from_reason(re.sub(r"\"[^\"]*\"|“[^”]*”", " ", statement.stated))
         if statement.kind == "given" or statement.background:
             continue
         found = IN_A_CONDITION.search(text)

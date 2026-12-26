@@ -37,6 +37,10 @@ EVERYBODY = {"anyone", "anybody", "everyone", "everybody", "nobody", "one"}
 PRONOUNS = {"it", "they", "them", "he", "she", "him", "this", "these", "those", "themselves", "itself", "each other", "one"}
 PREPOSITIONS = {"by", "for", "from", "with", "within", "to", "into", "onto", "in", "on", "at", "between", "during", "via", "through", "using", "without", "over", "under", "per", "as", "above", "below", "across", "against", "about", "than", "like", "toward", "towards", "around", "near", "beyond", "including", "regardless", "based", "outside", "inside", "out", "off", "up", "together", "along", "instead"}
 SUBORDINATORS = {"when", "whenever", "if", "unless", "until", "till", "before", "after", "once", "while", "because", "so", "where", "wherever", "except", "although", "though", "since", "provided", "whether", "even"}
+# A reason says why a rule exists, not when it applies: "so nobody loses work", "to avoid mistakes", "because it is costly".
+REASON = re.compile(r"(?:so(?! (?:long|far|much|many|on|forth)\b)|because|in order (?:not )?to|for (?:\w+ )?reasons?\b|to (?:avoid|prevent|reduce|minimi[sz]e|ensure|make sure|protect))\b", re.I)
+AIM = re.compile(r"(?:in order|to|for)\b", re.I)  # these end at the next condition, the others only at a comma before one
+BUILT_FOR = {"build", "configure", "design", "intend", "make", "program", "set", "train", "use"}  # "built to prevent leaks" is the rule itself
 RELATIVES = {"who", "whom", "that", "which", "whose", "whoever"}
 CONJUNCTIONS = {"and", "or", "but", "then", ","}
 MEASURES = {"second", "minute", "hour", "day", "week", "month", "year", "time", "percent", "%", "character", "word", "mb", "gb", "kb", "tb", "byte", "ms", "degree", "times", "attempt", "business"}
@@ -289,16 +293,19 @@ def _segments(text: str) -> list[str]:
 
 def _leading_condition(text: str) -> tuple[str, str]:
     first = text.split(maxsplit=1)[0].lower() if text.split() else ""
-    if first not in SUBORDINATORS | {"as", "for", "in", "within", "on", "at", "during", "by", "upon", "given", "from"} or first in {"so"}:
+    if first not in SUBORDINATORS | {"as", "for", "in", "within", "on", "at", "during", "by", "upon", "given", "from"} and not REASON.match(text):
         return "", text
     if first == "as" and not re.match(r"as (?:soon|long|far) as\b", text, re.I):
         return "", text
+    reason = bool(REASON.match(text))
     for comma in re.finditer(r",\s+(?:then\s+)?", text):
         rest = text[comma.end() :]
         tokens = _tokens(rest)
         verb = _find_verb(tokens, imperative=True)
         if verb and (verb.start > 0 or tokens[0].lower() in VERBS) and tokens[0].lower() not in {"and", "or"}:
-            return text[: comma.start()].strip(), rest.strip()
+            return "" if reason else text[: comma.start()].strip(), rest.strip()
+    if reason and first != "because":
+        return "", text
     tokens = _tokens(text)
     finite = [index for index in range(1, len(tokens)) if _finite_at(tokens, index)]
     needed = 2 if first in SUBORDINATORS and first not in {"after", "before", "until"} else 1
@@ -306,8 +313,20 @@ def _leading_condition(text: str) -> tuple[str, str]:
         verb_at = finite[1] if len(finite) > 1 and first in SUBORDINATORS else finite[0]
         for start in range(verb_at - 1, 1, -1):
             if tokens[start].lower() in DETERMINERS | PRONOUNS | {"all", "each", "every", "only"}:
-                return " ".join(tokens[:start]), " ".join(tokens[start:])
+                return "" if reason else " ".join(tokens[:start]), " ".join(tokens[start:])
     return "", text
+
+
+def _without_reasons(tokens: list[str], start: int) -> list[str]:
+    """Drop what only explains the rule, and keep a condition that follows it: ", unless a manager agrees"."""
+    kept = list(tokens)
+    while (at := next((index for index in range(start, len(kept)) if REASON.match(" ".join(kept[index : index + 4]))), None)) is not None:
+        aim = AIM.match(kept[at])
+        end = next((index for index in range(at + 1, len(kept)) if kept[index].lower() in SUBORDINATORS - {"so", "because", "even"} and (aim or kept[index - 1] == ",")), len(kept))
+        while at > start and kept[at - 1] == ",":
+            at -= 1
+        kept = kept[:at] + kept[end:]
+    return kept
 
 
 def _coordinate(text: str, kind: str) -> list[str]:
@@ -321,14 +340,19 @@ def _coordinate(text: str, kind: str) -> list[str]:
     current = tokens[: verb.end]
     index = verb.end
     has_object = False
+    reason = 0
     while index < len(tokens):
         token = tokens[index].lower()
+        if not reason and token in {"so", "because"} and REASON.match(" ".join(tokens[index : index + 2])):
+            reason = index
         if token in CONJUNCTIONS and index + 1 < len(tokens):
             skip = index + 1
             while skip < len(tokens) and tokens[skip].lower() in {"and", "or", "but", "then", "also", ","}:
                 skip += 1
             right = tokens[skip:]
             split = _starts_clause(right, verb, has_object)
+            if reason and (split != "own" or not _find_verb(tokens[reason + 1 : index])):  # "so nobody can edit or delete them"
+                split = ""
             if split == "own":
                 pieces.append(" ".join(current))
                 return pieces + _coordinate(" ".join(right), kind)
@@ -507,6 +531,7 @@ def _trailing_condition(text: str) -> tuple[str, str]:
     found = _find_verb(tokens, imperative=True)
     if not found:
         return text, ""
+    tokens = _without_reasons(tokens, found.end + (found.verb.split(" ")[0] in BUILT_FOR))
     for index in range(found.end, len(tokens)):
         word = tokens[index].lower()
         if word == "once" and (index + 1 == len(tokens) or tokens[index + 1].lower() in {"a", "an", "per", "every", "daily", ",", "right"}):
