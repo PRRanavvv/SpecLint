@@ -667,15 +667,17 @@ void main() {
   // The difference between them is the drawing itself, without the time it takes to ask for it.
   function measure() {
     const pixel = new Uint8Array(4);
-    const time = (size) => {
+    const time = (size, times = 1) => {
       const began = performance.now();
-      draw(0, [size, size]);
+      for (let i = 0; i < times; i += 1) draw(0, [size, size]);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits until it is drawn
       return performance.now() - began;
     };
     time(64); // the first one includes setting up
     const [small, large] = [64, 256].map((size) => Math.min(time(size), time(size)));
-    const each = Math.max(0.1, large - small) / (256 ** 2 - 64 ** 2);
+    // Some browsers round their clock to a millisecond. A fast device draws more often, so that the rounding doesn't count.
+    const spent = large - small > 5 ? large - small : (time(256, 9) - time(256)) / 8;
+    const each = Math.max(0.05, spent) / (256 ** 2 - 64 ** 2);
     const fits = Math.sqrt(FRAME_MS / (each * shape[0] * shape[1]));
     costly = fits < COARSEST / 2;
     sharpness = ceiling = between(COARSEST, fits, SHARPEST);
