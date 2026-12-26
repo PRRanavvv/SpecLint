@@ -180,8 +180,8 @@ window.SPECLINT_SAMPLE = {
     "evidence_quotes": [
      "Workspace admins can transfer ownership to another member."
     ],
-    "why_it_matters": "Letting people transfer the ownership is sensitive, and people can misuse it.",
-    "to_decide": "How would you find out who transferred the ownership, or stop someone misusing it? Say what is written to a log, or how often this is allowed.",
+    "why_it_matters": "Letting someone transfer ownership is sensitive, and it can be misused.",
+    "to_decide": "How would you find out who transferred ownership, or stop someone misusing it? Say what is written to a log, or how often this is allowed.",
     "to_answer": [
      "- Logging and limits: [Decide: what is logged, and how often this is allowed]"
     ],

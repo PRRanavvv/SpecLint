@@ -202,3 +202,18 @@ def test_an_issue_keeps_the_mark_of_its_rule_when_the_sentence_changes():
 def test_every_rule_has_its_own_mark():
     rules = {issue.rule for spec in load_specs() if (report := run_spec(spec).report) for issue in report.issues + report.worth_checking}
     assert len({issue_id(rule, "")[:10] for rule in rules}) == len(rules) > 20
+
+
+@pytest.mark.parametrize(
+    ("text", "rule", "why", "question"),
+    [
+        ("Anyone in the group can remove people.", "permission", "As written, anyone can remove people. The spec does not say who can't.", "Who can remove people, and who can't?"),
+        ("Anyone in the group can remove people.", "security", "Letting someone remove people is sensitive, and it can be misused.", "How would you find out who removed people, or stop someone misusing it?"),
+        ("Any member can export invoices.", "permission", "As written, any member can export invoices. The spec does not say who can't.", "Who can export invoices, and who can't?"),
+        ("Owners can transfer ownership to another member.", "security", "Letting someone transfer ownership is sensitive, and it can be misused.", "How would you find out who transferred ownership, or stop someone misusing it?"),
+        ("Managers can delete a badge.", "security", "Letting someone delete the badge is sensitive, and it can be misused.", "How would you find out who deleted the badge, or stop someone misusing it?"),
+    ],
+)
+def test_a_question_names_things_the_way_people_do(text, rule, why, question):
+    [issue] = [issue for issue in analyze_spec("Check", text).issues if issue.rule == rule]
+    assert (issue.why_it_matters, issue.to_decide.split("? ")[0] + "?") == (why, question)

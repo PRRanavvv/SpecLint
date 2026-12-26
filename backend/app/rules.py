@@ -354,8 +354,8 @@ def _permission(spec: Spec) -> Iterator[Finding]:
         who = (broad or members)[0].label
         finding = Finding(
             "permission", IssueType.permission_gap, Severity.high, f"No limit on who can {clause.verb} {_some(clause.object)}" if names_a_thing(clause.object) else "No limit on who can do this", (clause.statement,),
-            f"As written, any {who if who != 'anyone' else 'person'} can {_do(clause)}. The spec does not say who cannot.",
-            f"Which people can {_do(clause)}, and which cannot?",
+            f"As written, {'anyone' if who == 'anyone' else f'any {who}'} can {_do(clause)}. The spec does not say who can't.",
+            f"Who can {_do(clause)}, and who can't?",
             "Say what everyone else sees.",
             sure=bool(broad) and bool(sensitive),
         )
@@ -696,8 +696,8 @@ def _security(spec: Spec) -> Iterator[Finding]:
             return
         yield Finding(
             "security", IssueType.permission_gap, Severity.medium, f"Nothing is logged or limited when {_some(clause.object)} {'are' if clause.object.plural else 'is'} {_done(clause.verb)}" if names_a_thing(clause.object) else "Nothing is logged or limited here", (clause.statement,),
-            f"Letting people {_do(clause)} is sensitive, and people can misuse it.",
-            f"How would you find out who {_done(clause.verb) + ' ' + _the(clause.object) if names_a_thing(clause.object) else 'did this'}, or stop someone misusing it?",
+            f"Letting someone {_do(clause)} is sensitive, and it can be misused.",
+            f"How would you find out who {_done(clause.verb) + ' ' + _these(clause.object) if names_a_thing(clause.object) else 'did this'}, or stop someone misusing it?",
             "Say what is written to a log, or how often this is allowed.",
         )
         return
@@ -932,9 +932,14 @@ def _the(phrase: NounPhrase) -> str:
     return f"their {phrase.label}" if phrase.owned else f"the {phrase.label}"
 
 
+def _these(phrase: NounPhrase) -> str:
+    """"the invoice" for one thing, but "invoices" and "ownership" for things in general."""
+    return _some(phrase) if phrase.plural or not countable(phrase) else _the(phrase)
+
+
 def _do(clause: Clause) -> str:
-    """"export the invoice", or "do this" when the text names no clear thing."""
-    return f"{clause.verb} {_the(clause.object)}" if names_a_thing(clause.object) else "do this"
+    """"export the invoice", "remove people", or "do this" when the text names no clear thing."""
+    return f"{clause.verb} {_these(clause.object)}" if names_a_thing(clause.object) else "do this"
 
 
 def _some(phrase: NounPhrase) -> str:
