@@ -7,6 +7,7 @@
   const canvas = $("#block");
   const pin = canvas.parentElement;
   const how = $("#how");
+  const hint = $("#hint");
   const rows = $$("#rows button");
   const spec = $$("#spec span");
   const choices = $$("[name=choice]");
@@ -407,11 +408,10 @@
     to.zoom = other ? 2.5 : 2.5 + openness * 0.55;
     to.yaw = (other ? 0.8 : REST + openness * 0.33) + turn;
 
-    pin.dataset.choice = other;
-    const hint = $("#hint");
     const typing = rows.some((row) => row.matches(":focus-visible"));
-    hint.textContent = typing ? "Turn it with the left and right arrow keys" : showing && !other ? "Click a piece, or drag to turn it" : "Drag to turn it";
-    hint.style.opacity = other === "drop" ? 0 : 1;
+    const help = other === "drop" ? "" : typing ? "Turn it with the left and right arrow keys" : showing && !other ? "Click a piece, or drag to turn it" : "Drag to turn it";
+    if (hint.textContent !== help) hint.textContent = help;
+    if (pin.dataset.choice !== other) pin.dataset.choice = other;
   }
 
   // The shader's camera, for finding the piece under the pointer
@@ -603,6 +603,9 @@ void main() {
   let uniforms = null; // where the shader keeps each value
   let look = null; // the theme's colours
   let sharpness = SHARPEST;
+  let ceiling = SHARPEST;
+  let least = COARSEST; // fewer pixels than this would not make it faster
+  let shape = [canvas.clientWidth, canvas.clientHeight]; // in CSS pixels
   let costly = false; // too slow to animate, so it only shows how each change ends
   const steady = () => reducedMotion.matches || costly;
 
@@ -652,8 +655,7 @@ void main() {
     readLook();
     aim();
     measure();
-    Object.assign(now, to);
-    for (const piece of pieces) [piece.out, piece.lit] = [piece.outTo, piece.litTo];
+    arrive();
     if (!steady()) now.yaw -= 0.5; // one turn into place
     draw(sharpness);
     pin.dataset.live = "";
@@ -661,24 +663,26 @@ void main() {
     wake();
   }
 
-  // Times a small drawing before anything moves, so that a slow device starts at a resolution it can keep up with.
+  // Times two small drawings before anything moves, so that a slow device starts at a resolution it can keep up with.
+  // The difference between them is the drawing itself, without the time it takes to ask for it.
   function measure() {
-    const size = 160;
     const pixel = new Uint8Array(4);
-    const time = () => {
+    const time = (size) => {
       const began = performance.now();
       draw(0, [size, size]);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits until it is drawn
       return performance.now() - began;
     };
-    time(); // the first one includes setting up
-    const each = Math.min(time(), time(), time()) / size ** 2;
-    const fits = Math.sqrt(FRAME_MS / (each * canvas.clientWidth * canvas.clientHeight));
+    time(64); // the first one includes setting up
+    const [small, large] = [64, 256].map((size) => Math.min(time(size), time(size)));
+    const each = Math.max(0.1, large - small) / (256 ** 2 - 64 ** 2);
+    const fits = Math.sqrt(FRAME_MS / (each * shape[0] * shape[1]));
     costly = fits < COARSEST / 2;
-    sharpness = between(COARSEST, fits, SHARPEST);
+    sharpness = ceiling = between(COARSEST, fits, SHARPEST);
+    least = between(COARSEST, fits / 2, SHARPEST);
   }
 
-  function draw(scale, [width, height] = [Math.max(2, Math.floor(canvas.clientWidth * scale)), Math.max(2, Math.floor(canvas.clientHeight * scale))], smooth = false) {
+  function draw(scale, [width, height] = shape.map((side) => Math.max(2, Math.floor(side * scale))), smooth = false) {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     gl.viewport(0, 0, width, height);
@@ -715,6 +719,7 @@ void main() {
   let frame = 0;
   let last = 0;
   let late = 0;
+  let onTime = 0;
   let changed = true; // something may have moved the goal
   let rested = false; // the careful drawing of this state is done
   let inView = true;
@@ -739,7 +744,7 @@ void main() {
     frame = 0;
     if (changed) aim();
     changed = false;
-    if (!uniforms) return;
+    if (!uniforms || !inView) return;
 
     const gap = last ? time - last : 16;
     last = time;
@@ -761,28 +766,49 @@ void main() {
       draw(sharpness);
       frame = requestAnimationFrame(tick);
     } else if (!rested) {
-      Object.assign(now, to);
-      for (const piece of pieces) [piece.out, piece.lit] = [piece.outTo, piece.litTo];
+      arrive();
       rested = true;
       drawStill();
     }
   }
 
-  // A few late frames in a row mean that this device needs fewer pixels.
+  function arrive() {
+    Object.assign(now, to);
+    for (const piece of pieces) [piece.out, piece.lit] = [piece.outTo, piece.litTo];
+  }
+
+  // Three late frames close together mean that this device needs fewer pixels. Half a second without one means that
+  // it can try a few more, up to where it last fell behind.
   function keepUp(gap) {
-    late = gap > 24 ? late + 1 : Math.max(0, late - 0.25);
-    if (late < 3) return;
-    late = 0;
-    sharpness = Math.max(COARSEST, sharpness * 0.8);
+    if (gap > 24) {
+      late += 1;
+      onTime = 0;
+    } else {
+      late = Math.max(0, late - 0.1);
+      onTime += 1;
+    }
+    if (late >= 3) {
+      late = 0;
+      sharpness = Math.max(least, sharpness * 0.8);
+      ceiling = sharpness;
+    } else if (onTime >= 30) {
+      onTime = 0;
+      sharpness = Math.min(ceiling, sharpness * 1.25);
+    }
   }
 
   addEventListener("scroll", aimLater, { passive: true });
   document.addEventListener("visibilitychange", wake);
   new IntersectionObserver((entries) => {
     inView = entries.at(-1).isIntersecting;
-    wake();
+    if (inView) redraw();
+    else {
+      aim();
+      arrive(); // nobody sees the rest of the movement
+    }
   }).observe(pin);
   new ResizeObserver(() => {
+    shape = [canvas.clientWidth, canvas.clientHeight];
     rested = false;
     aimLater();
   }).observe(canvas);

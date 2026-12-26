@@ -9,7 +9,7 @@
 @font-face {
   font-family: "Geologica Fallback";
   src: local("Arial"), local("Liberation Sans"), local("Roboto");
-  size-adjust: 104%;
+  size-adjust: 107%; /* measured on this page's own text */
 }
 
 :root {
