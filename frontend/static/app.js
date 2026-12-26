@@ -445,12 +445,10 @@ function toast(message) {
   toast.timer = window.setTimeout(() => els.toast.classList.remove("show"), 2800);
 }
 
-function verdictLabel(verdict) {
-  return {
-    compiles: "Compiles",
-    compiles_with_warnings: "Compiles with warnings",
-    does_not_compile: "Does not compile",
-  }[verdict];
+// The API's own names stay as they are. "No gaps found" is only said when there are none, not even small ones.
+function verdictLabel({ verdict, issues }) {
+  if (verdict === "does_not_compile") return "Still a lot to decide";
+  return verdict === "compiles" && !issues.length ? "No gaps found" : "Nearly there";
 }
 
 function humanize(value) {
@@ -507,7 +505,7 @@ function currentSpecText() {
 
 function renderExamples() {
   els.exampleSelect.innerHTML =
-    `<option value="">Your own spec</option>` +
+    `<option value="">Your own idea</option>` +
     state.examples
       .map((example, index) => `<option value="${index}">${escapeHtml(example.title)}</option>`)
       .join("");
@@ -540,15 +538,15 @@ function showProblem(title, text, canRetry = false) {
 }
 
 const problems = {
-  empty: ["Nothing to analyze yet", "Paste a spec, or pick an example above."],
+  empty: ["Nothing to check yet", "Describe your idea, or pick an example above."],
   unclear: [
     "This doesn't read as a requirement yet",
-    'Say who does what. For example: "Patients can cancel an appointment until 24 hours before it starts."',
+    'Say who does what. For example: "Students can rate canteen meals from 1 to 5 stars."',
   ],
-  unreachable: ["Can't reach the analyzer", "Your spec is safe here. Check your connection, then try again.", true],
-  offline: ["You're offline", "Your spec is safe here. Try again when you're connected.", true],
-  asleep: ["The analyzer isn't answering", "Your spec is safe here. It may still be starting.", true],
-  broken: ["The analyzer hit a problem", "Your spec is safe here. Try again in a moment."],
+  unreachable: ["Can't reach the analyzer", "Your text is safe here. Check your connection, then try again.", true],
+  offline: ["You're offline", "Your text is safe here. Try again when you're connected.", true],
+  asleep: ["The analyzer isn't answering", "Your text is safe here. It may still be starting.", true],
+  broken: ["The analyzer hit a problem", "Your text is safe here. Try again in a moment."],
 };
 
 function problemWith(specText) {
@@ -556,8 +554,8 @@ function problemWith(specText) {
   if (specText.length < SHORTEST_SPEC) return problems.unclear;
   if (specText.length > LONGEST_REWRITE) {
     return [
-      "This spec is too long",
-      `It has ${specText.length.toLocaleString("en")} characters and the limit is ${LONGEST_SPEC.toLocaleString("en")}. Analyze one feature at a time.`,
+      "This is too long",
+      `It has ${specText.length.toLocaleString("en")} characters and the limit is ${LONGEST_SPEC.toLocaleString("en")}. Check one feature at a time.`,
     ];
   }
   return null;
@@ -565,16 +563,16 @@ function problemWith(specText) {
 
 function problemFrom(error) {
   if (!error.status) return problems.unreachable;
-  if (error.status === 429) return ["You've reached the limit for now", `Your spec is safe here. Try again in ${plural(error.retryAfter, "second")}.`, true];
+  if (error.status === 429) return ["You've reached the limit for now", `Your text is safe here. Try again in ${plural(error.retryAfter, "second")}.`, true];
   if (error.status === 422) return problems.unclear;
-  if (error.status === 413) return ["This spec is too large", "Analyze one feature at a time."];
+  if (error.status === 413) return ["This is too large", "Check one feature at a time."];
   return problems.broken;
 }
 
 // `slowAfter` is how long a run may take before the page says that the server is starting.
 function setAnalyzing(isAnalyzing, slowAfter = SLOW_RUN_MS) {
   els.results.setAttribute("aria-busy", String(isAnalyzing));
-  els.analyzeButton.textContent = isAnalyzing ? "Analyzing" : "Analyze";
+  els.analyzeButton.textContent = isAnalyzing ? "Checking" : "Check it";
   window.clearTimeout(setAnalyzing.timer);
   state.waking = false;
   if (isAnalyzing) setAnalyzing.timer = window.setTimeout(showWaking, slowAfter);
@@ -582,7 +580,7 @@ function setAnalyzing(isAnalyzing, slowAfter = SLOW_RUN_MS) {
 
 function showWaking() {
   state.waking = true;
-  showStatus("Waking the analyzer, this can take about a minute", "Your spec stays here and runs as soon as it's ready.");
+  showStatus("Waking the analyzer, this can take about a minute", "Your text stays here and is checked as soon as it's ready.");
 }
 
 function readOnlyBlocked() {
@@ -662,7 +660,7 @@ async function analyze(options = {}) {
     openWorstIssue();
     showDone();
     renderReport();
-    els.announcer.textContent = `${verdictLabel(report.verdict)}. ${report.score} out of 100. ${issueCountText()}.`;
+    els.announcer.textContent = `${issueCountText()}. Score: ${report.score} out of 100.`;
     if (focusResult) showResults(Boolean(replaced));
   } catch (error) {
     if (requestId !== state.analysisRequestId) return undefined;
@@ -796,7 +794,7 @@ function renderReport() {
   els.noResults.hidden = true;
   els.report.hidden = false;
   els.scoreValue.textContent = String(report.score);
-  els.verdictText.textContent = verdictLabel(report.verdict);
+  els.verdictText.textContent = verdictLabel(report);
   els.sampleNote.hidden = !isSample();
   els.summaryText.textContent = summaryText(report);
   renderSettled(report.issues);
@@ -824,17 +822,25 @@ function isSample() {
   return state.report === SAMPLE.report;
 }
 
-// The server's summary counts what it found. Once something is settled, count what is left.
-function summaryText({ summary, issues }) {
+const isSerious = (issue) => ["critical", "high"].includes(issue.severity);
+
+// What the headline's number means. Once something is settled, this counts what is left.
+function summaryText({ summary, issues, reading }) {
   const left = rowsShown("action").map(({ issue }) => issue);
-  if (left.length === issues.length) return summary;
-  if (!left.length) return "Every issue is decided or accepted. The spec itself still has the gaps.";
-  const isSerious = (issue) => ["critical", "high"].includes(issue.severity);
   const serious = left.filter(isSerious).length;
+  if (!issues.length) return reading?.actor || reading?.object ? "" : summary; // the text may not have been understood
+  if (left.length === issues.length) return seriousText(serious, left.length);
+  if (!left.length) return "Every issue is decided or accepted. The spec itself still has the gaps.";
   if (serious) return `${plural(serious, "serious gap")} still open.`;
   const settled = issues.filter(isSerious).length;
   const smaller = `${plural(left.length, settled ? "smaller issue" : "issue")} still open.`;
   return settled ? `${settled === 1 ? "The serious gap is" : "The serious gaps are"} settled. ${smaller}` : smaller;
+}
+
+function seriousText(serious, all) {
+  if (!serious) return all === 1 ? "It isn't a serious one." : "None of them is serious.";
+  if (serious === all) return all === 1 ? "It's a serious one." : "All of them are serious.";
+  return serious === 1 ? "1 of them is serious, and it comes first." : `${serious} of them are serious, and they come first.`;
 }
 
 // The score belongs to the spec, so a decision is shown next to it and never changes it.
@@ -853,7 +859,7 @@ function renderNoResults() {
   els.noResults.hidden = false;
   els.noResults.innerHTML = `
     <h2>No results yet</h2>
-    <p>Paste a spec or pick an example, then press Analyze. You'll get a score, the gaps found, and the sentence behind each one.</p>
+    <p>Describe your idea or pick an example, then press Check it. You'll see what is still undecided, and the sentence behind each question.</p>
   `;
 }
 
@@ -892,8 +898,8 @@ function renderStale() {
 
 function issueCountText() {
   const open = rowsShown("action").length;
-  if (open) return plural(open, "open issue");
-  return state.report.issues.length ? "No open issues" : "No issues found";
+  if (open) return `${plural(open, "thing")} to decide`;
+  return state.report.issues.length ? "Nothing left to decide" : "No gaps found";
 }
 
 // A decision whose sentence has changed is open again, and comes first.
@@ -1094,7 +1100,7 @@ function focusAction(action, issueId) {
 // The tabs under the results
 
 const MOST_TESTS = 60; // the server lists no more than this
-const ANALYZE_FIRST = (what) => `Analyze a spec to see ${what}.`;
+const CHECK_FIRST = (what) => `Check an idea to see ${what}.`;
 
 function renderTabs() {
   const { report } = state;
@@ -1173,7 +1179,7 @@ function renderTests(report) {
   els.copyTestsButton.hidden = !tests.length;
   els.testsNote.textContent = tests.length
     ? `${tests.length < MOST_TESTS ? `${plural(tests.length, "test")}.` : `The first ${MOST_TESTS} tests. A shorter spec shows all of them.`}${suggested ? ` ${suggested} ${suggested === 1 ? "is a suggestion" : "are suggestions"} for gaps in the spec, so check ${suggested === 1 ? "it matches" : "they match"} what you decide.` : ""}`
-    : report ? "No tests. The spec needs a sentence that says who does what." : ANALYZE_FIRST("its acceptance tests");
+    : report ? "No tests. The spec needs a sentence that says who does what." : CHECK_FIRST("its acceptance tests");
   els.testsList.innerHTML = tests.map((test, index) => testMarkup(test, index, report)).join("");
 }
 
@@ -1245,7 +1251,7 @@ function renderRewrite() {
   const same = rewrite.trim() === before.trim();
   const questions = count(rewrite.match(/\[Decide: /g));
   els.rewriteNote.textContent = !rewrite
-    ? ANALYZE_FIRST("it as one requirement per line")
+    ? CHECK_FIRST("it as one requirement per line")
     : same
       ? `This is already the version in the editor.${questions ? ` ${plural(questions, "open question")} left to answer.` : ""}`
       : questions
@@ -1344,7 +1350,7 @@ function renderIntent(intent) {
 
 function renderTrace(report) {
   if (!report) {
-    els.traceList.innerHTML = `<p class="nothing">${ANALYZE_FIRST("which sentence led to which test")}</p>`;
+    els.traceList.innerHTML = `<p class="nothing">${CHECK_FIRST("which sentence led to which test")}</p>`;
     return;
   }
   const settled = new Set([...decisionRecords(report.issues), ...acceptedRiskRecords(report.issues)].map(({ issue }) => issue.id));
@@ -1387,7 +1393,7 @@ function renderHistory() {
           </li>
         `,
       )
-      .join("") || `<li class="none">Nothing here yet. Specs you analyze are kept in this browser, so you can come back to them.</li>`;
+      .join("") || `<li class="none">Nothing here yet. The ideas you check are kept in this browser, so you can come back to them.</li>`;
 }
 
 function runTime(run) {
@@ -1430,7 +1436,7 @@ function clearSpec() {
     renderMarks();
     renderNoResults();
     renderTabs();
-    showStatus("Spec cleared.");
+    showStatus("Text cleared.");
   }
   focusSpec();
 }
@@ -1504,7 +1510,7 @@ function undo() {
   focusSpec();
   els.specInput.scrollTop = scrollTop;
   els.specMarks.scrollTop = scrollTop;
-  els.announcer.textContent = "Spec restored.";
+  els.announcer.textContent = "Text restored.";
 }
 
 // On a touch screen, focus would open the keyboard over the page.
@@ -1539,7 +1545,7 @@ function applyIssueFix(issueId) {
   state.openIssueId = issueId;
   onSpecInput();
   selectQuestion(questions[0], issue);
-  toast(questions.length ? "Type your answer over the selected text, then press Analyze." : "Type the answer here, then press Analyze.");
+  toast(questions.length ? "Type your answer over the selected text, then press Check it." : "Type the answer here, then press Check it.");
 }
 
 // New questions go at the end of the Decisions section, which is not always the end of the spec.
@@ -1836,7 +1842,7 @@ function reportMarkdown() {
   const tests = report.acceptance_tests
     .map((test) => `- ${test.name}: Given ${test.given}, when ${test.when}, then ${test.then}.`)
     .join("\n");
-  return `# ${report.title}\n\nScore: ${report.score}/100 - ${verdictLabel(report.verdict)}\n\n${report.summary}\n\n## Open Issues\n${issues || "None"}\n\n## Pending Reviews\n${pendingReviews || "None"}\n\n## Requirements Decisions\n${decisions || "None"}\n\n## Accepted Risks\n${acceptedRisks || "None"}\n\n## Acceptance Tests\n${tests || "None"}\n\n## Rewritten Spec\n${report.rewritten_spec}\n`;
+  return `# ${report.title}\n\nScore: ${report.score}/100 - ${verdictLabel(report)}\n\n${[`${issueCountText()}.`, summaryText(report)].filter(Boolean).join(" ")}\n\n## Open Issues\n${issues || "None"}\n\n## Pending Reviews\n${pendingReviews || "None"}\n\n## Requirements Decisions\n${decisions || "None"}\n\n## Accepted Risks\n${acceptedRisks || "None"}\n\n## Acceptance Tests\n${tests || "None"}\n\n## Rewritten Spec\n${report.rewritten_spec}\n`;
 }
 
 function downloadMarkdown() {

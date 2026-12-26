@@ -175,10 +175,10 @@ def test_a_failed_run_explains_itself_and_keeps_the_last_results(reply, says):
     steps = KEPT + "replies['POST /api/analyze'] = " + json.dumps(reply) + "; els.specInput.value = 'Tutors can delete every worksheet, whatever.';" + AFTER
     out = run(steps)
     assert says in out["status"].replace("&#39;", "'") and "last run" in out["status"]
-    assert out["same"] and out["text"] == "Tutors can delete every worksheet, whatever." and out["button"] == "Analyze"
+    assert out["same"] and out["text"] == "Tutors can delete every worksheet, whatever." and out["button"] == "Check it"
 
 
-@pytest.mark.parametrize(("text", "says"), [("", "Nothing to analyze yet"), ("too short", "read as a requirement yet")])
+@pytest.mark.parametrize(("text", "says"), [("", "Nothing to check yet"), ("too short", "read as a requirement yet")])
 def test_too_little_text_is_explained_without_a_request(text, says):
     out = run(KEPT + f"requests.length = 0; els.specInput.value = {json.dumps(text)};" + AFTER + "out.requests = requests.length;")
     assert says in out["status"].replace("&#39;", "'") and out["same"] and out["requests"] == 0
@@ -187,7 +187,7 @@ def test_too_little_text_is_explained_without_a_request(text, says):
 def test_a_slow_first_answer_says_the_server_is_waking():
     steps = "window.setTimeout = (run, ms) => { if (ms >= 3000 && ms < 10000) run(); return 1; }; els.specInput.value = 'Tutors can delete any worksheet.'; const running = analyze(); out.during = els.editorStatus.innerHTML; out.button = els.analyzeButton.textContent; await running; out.after = els.editorStatus.hidden;"
     out = run(steps)
-    assert "Waking the analyzer" in out["during"] and out["button"] == "Analyzing"
+    assert "Waking the analyzer" in out["during"] and out["button"] == "Checking"
     assert out["after"] is True
 
 
@@ -205,7 +205,7 @@ def test_a_clean_spec_says_so():
     clean = {**analyze_spec("Kept", "Tutors can publish a worksheet of up to 9 pages. If publishing fails, the tutor sees an error.").model_dump(mode="json"), "spec_version_id": "spec_1"}
     assert clean["issues"] == []
     out = run(START + LIST + "out.count = els.issueCount.textContent; out.verdict = els.verdictText.textContent;", {"POST /api/analyze": {"body": clean}})
-    assert "None of the checks found a gap" in out["html"] and out["count"] == "No issues found" and out["verdict"] == "Compiles"
+    assert "None of the checks found a gap" in out["html"] and out["count"] == "No gaps found" and out["verdict"] == "No gaps found"
 
 
 def test_a_shared_report_offers_nothing_that_would_change_it():
@@ -332,7 +332,7 @@ CLEARED = START + LOOK + "els.titleInput.value = 'My title'; els.specInput.value
 def test_clearing_happens_at_once_and_offers_undo():
     out = run(CLEARED + "out.text = [els.titleInput.value, els.specInput.value]; out.report = els.report.hidden; out.status = els.editorStatus.innerHTML; out.hidden = els.editorStatus.hidden;")
     assert out["text"] == ["", ""] and out["report"] is True and out["hidden"] is False
-    assert re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", out["status"])).strip() == "Spec cleared. Undo"
+    assert re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", out["status"])).strip() == "Text cleared. Undo"
     assert "confirm(" not in SCRIPT
 
 
@@ -354,7 +354,7 @@ def test_undo_goes_away_with_the_next_analysis():
 
 def test_pressing_analyze_or_clear_on_an_empty_editor_keeps_undo():
     out = run(CLEARED + "await analyze(); out.status = els.editorStatus.innerHTML; clearSpec(); undo(); out.same = look() === before;")
-    assert "Nothing to analyze yet" in out["status"] and "Undo" in out["status"] and out["same"]
+    assert "Nothing to check yet" in out["status"] and "Undo" in out["status"] and out["same"]
 
 
 def test_clearing_an_empty_page_offers_nothing_to_undo():
@@ -405,7 +405,7 @@ def test_trying_several_examples_still_undoes_to_the_visitors_own_text():
 
 def test_undo_drops_the_answer_still_on_its_way():
     out = run(HALF_TYPED + "state.examples = [{ title: 'A', spec_text: 'Tutors can delete any worksheet.' }]; els.exampleSelect.value = '0'; const going = loadExample(); undo(); await going; out.same = look() === before; out.button = els.analyzeButton.textContent;")
-    assert out == {"same": True, "button": "Analyze"}
+    assert out == {"same": True, "button": "Check it"}
 
 
 # Decisions beside the score
@@ -465,7 +465,12 @@ LEFT = """
 @pytest.mark.parametrize(
     ("severities", "settled", "says"),
     [
-        (["high", "medium", "low"], [], REPORT["summary"]),
+        (["high", "medium", "low"], [], "1 of them is serious, and it comes first."),
+        (["critical", "high", "low"], [], "2 of them are serious, and they come first."),
+        (["high", "high"], [], "All of them are serious."),
+        (["high"], [], "It's a serious one."),
+        (["medium", "low"], [], "None of them is serious."),
+        (["low"], [], "It isn't a serious one."),
         (["high", "medium", "low"], [0], "The serious gap is settled. 2 smaller issues still open."),
         (["critical", "high", "low"], [0, 1], "The serious gaps are settled. 1 smaller issue still open."),
         (["critical", "high", "low"], [0], "1 serious gap still open."),
@@ -476,6 +481,33 @@ LEFT = """
 def test_the_summary_counts_what_is_left(severities, settled, says):
     out = run(START + LEFT.replace("SEVERITIES_HERE", json.dumps(severities)).replace("SETTLED_HERE", json.dumps(settled)))
     assert out["summary"] == says
+
+
+@pytest.mark.parametrize(
+    ("verdict", "issues", "says"),
+    [
+        ("does_not_compile", 7, "Still a lot to decide"),
+        ("compiles_with_warnings", 2, "Nearly there"),
+        ("compiles", 0, "No gaps found"),
+        ("compiles", 2, "Nearly there"),  # small gaps are still gaps
+    ],
+)
+def test_the_verdicts_are_friendly_and_true(verdict, issues, says):
+    out = run(f"out.says = verdictLabel({{ verdict: '{verdict}', issues: Array({issues}).fill({{}}) }});")
+    assert out["says"] == says
+    for old in ("Does not compile", "Compiles", "ready to build"):
+        assert old not in SCRIPT and old not in PAGE
+
+
+def test_the_headline_counts_what_there_is_to_decide():
+    out = run(START + "out.first = els.issueCount.textContent; out.export = reportMarkdown(); for (const issue of state.report.issues) state.decisions[issue.id] = { status: 'decided', decisionNote: 'Yes', owner: 'Sam' }; renderReport(); out.last = els.issueCount.textContent;")
+    assert out["first"] == f"{len(REPORT['issues'])} things to decide" and out["last"] == "Nothing left to decide"
+    assert out["first"] in out["export"] and REPORT["summary"] not in out["export"]
+
+
+def test_text_that_was_not_understood_says_so():
+    unread = {**REPORT, "issues": [], "score": 100, "verdict": "compiles_with_warnings", "summary": "No clear action was found.", "reading": {"actor": None, "action": None, "object": None, "certain": False, "note": ""}}
+    assert run(START + "out.summary = els.summaryText.textContent;", {"POST /api/analyze": {"body": unread}})["summary"] == "No clear action was found."
 
 
 def test_an_issue_asks_for_its_decision_in_one_row():

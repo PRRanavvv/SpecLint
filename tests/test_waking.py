@@ -85,7 +85,7 @@ def test_a_press_before_the_server_is_up_waits_and_then_runs_by_itself():
     out = run(steps, ASLEEP)
     assert not out["hidden"] and "Waking the analyzer, this can take about a minute" in words(out["status"])
     assert out["text"] == TEXT and out["sample"] and out["sent"] == 0
-    assert out["after"] and out["verdict"] == REPORT["spec_version_id"] and out["button"] == "Analyze"
+    assert out["after"] and out["verdict"] == REPORT["spec_version_id"] and out["button"] == "Check it"
 
 
 def test_a_server_that_answers_at_once_shows_no_waking_message():
@@ -98,7 +98,7 @@ def test_after_90_seconds_there_is_a_retry_that_works():
     out = run(steps, ASLEEP)
     assert "Waking" in out["early"] and "data-retry" not in out["early"]
     assert "data-retry" in out["status"] and "isn't answering" in words(out["status"]) and "sample" in words(out["status"])
-    assert out["text"] == TEXT and out["button"] == "Analyze" and out["verdict"] == REPORT["spec_version_id"] and out["after"]
+    assert out["text"] == TEXT and out["button"] == "Check it" and out["verdict"] == REPORT["spec_version_id"] and out["after"]
 
 
 def test_the_90_seconds_start_when_someone_starts_to_wait():
@@ -118,7 +118,7 @@ def test_pressing_analyze_twice_while_waiting_runs_once():
     assert out == {"sent": 1}
 
 
-@pytest.mark.parametrize(("leave", "button"), [("clearSpec();", "Analyze"), ("undo();", "Analyze")])
+@pytest.mark.parametrize(("leave", "button"), [("clearSpec();", "Check it"), ("undo();", "Check it")])
 def test_clearing_or_undoing_while_waiting_drops_the_run(leave, button):
     out = run(f"els.exampleSelect.value = '1'; const going = loadExample(); await tick(3000); {STATUS} {leave} {READY} await tick(3000); await going; out.sent = requests.filter(({{ method }}) => method === 'POST').length; out.button = els.analyzeButton.textContent; out.later = els.editorStatus.innerHTML;", ASLEEP)
     assert "Waking" in out["status"] and "Undo" in out["status"]
