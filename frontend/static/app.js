@@ -488,9 +488,9 @@ function setRiskOverlays(overlays = []) {
   renderContextButton();
 }
 
-// The closed panel still says how many boxes are ticked.
+// The closed panel still says how many of its settings were changed.
 function renderContextButton() {
-  const chosen = selectedRiskOverlays().length;
+  const chosen = selectedRiskOverlays().length + (els.strictnessSelect.value !== "balanced") + (els.domainSelect.value !== "general");
   els.contextButton.textContent = chosen ? `Context (${chosen})` : "Context";
   els.contextButton.classList.toggle("in-use", chosen > 0);
 }

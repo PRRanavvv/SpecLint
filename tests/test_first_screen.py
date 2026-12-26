@@ -286,6 +286,17 @@ def test_changing_a_setting_runs_again_with_it():
     assert out["sent"] == "ruthless"
 
 
+def test_strictness_and_domain_wait_inside_context_with_their_defaults():
+    panel = re.search(r'<fieldset id="contextPanel"[^>]* hidden>(.*?)</fieldset>', PAGE, re.S).group(1)
+    assert re.findall(r'<select id="(\w+)"', panel) == ["strictnessSelect", "domainSelect"]
+    assert '<option value="balanced" selected>' in panel and panel.index('value="general"') < panel.index('value="fintech"')
+
+
+def test_the_closed_context_button_says_how_much_was_changed():
+    out = run("out.none = els.contextButton.textContent; els.strictnessSelect.value = 'ruthless'; els.domainSelect.value = 'health'; onSettingChange(); out.two = els.contextButton.textContent; clearSpec(); out.kept = els.contextButton.textContent;")
+    assert out == {"none": "Context", "two": "Context (2)", "kept": "Context (2)"}
+
+
 def test_a_new_question_joins_the_decisions_section_wherever_it_is():
     text = "Tutors can delete any worksheet.\n\n## Decisions\n- Limit: 9 pages\n\n## Notes\nWritten by Sam."
     assert run(f"out.text = withDecisions({json.dumps(text)}, ['- Who: [Decide: who]']);")["text"] == text.replace("9 pages\n", "9 pages\n- Who: [Decide: who]\n")

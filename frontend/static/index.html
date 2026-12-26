@@ -59,6 +59,10 @@
                 <option value="">Your own spec</option>
               </select>
             </label>
+            <button id="contextButton" class="btn" type="button" aria-expanded="false" aria-controls="contextPanel">Context</button>
+          </div>
+          <fieldset id="contextPanel" class="context" hidden>
+            <legend>You can leave these as they are.</legend>
             <label class="field">
               <span>Strictness</span>
               <select id="strictnessSelect">
@@ -77,15 +81,14 @@
                 <option value="internal_tooling">Internal tooling</option>
               </select>
             </label>
-            <button id="contextButton" class="btn" type="button" aria-expanded="false" aria-controls="contextPanel">Context</button>
-          </div>
-          <fieldset id="contextPanel" class="context" hidden>
-            <legend>This spec involves</legend>
-            <label><input type="checkbox" name="riskOverlay" value="auth" /> Sign-in</label>
-            <label><input type="checkbox" name="riskOverlay" value="payments" /> Payments</label>
-            <label><input type="checkbox" name="riskOverlay" value="pii" /> Personal data</label>
-            <label><input type="checkbox" name="riskOverlay" value="public_sharing" /> Public sharing</label>
-            <label><input type="checkbox" name="riskOverlay" value="high_availability" /> High availability</label>
+            <p id="involves">This feature involves</p>
+            <div class="checks" role="group" aria-labelledby="involves">
+              <label><input type="checkbox" name="riskOverlay" value="auth" /> Sign-in</label>
+              <label><input type="checkbox" name="riskOverlay" value="payments" /> Payments</label>
+              <label><input type="checkbox" name="riskOverlay" value="pii" /> Personal data</label>
+              <label><input type="checkbox" name="riskOverlay" value="public_sharing" /> Public sharing</label>
+              <label><input type="checkbox" name="riskOverlay" value="high_availability" /> High availability</label>
+            </div>
           </fieldset>
           <label class="hidden-label" for="titleInput">Spec title</label>
           <input id="titleInput" class="title" maxlength="140" autocomplete="off" placeholder="Spec title" value="Group chat" />
