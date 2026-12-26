@@ -155,3 +155,8 @@ def test_causes_from_the_fourth_batch(text, rule, scored):
 
 def test_an_object_stops_before_the_words_that_describe_it():
     assert run("Residents can choose which rooms they want alarms for.")[2].reading.object == "room"
+
+
+@pytest.mark.parametrize("when", ["soon after a request", "twice a day", "again later", "instead", "overnight"])
+def test_an_object_stops_before_a_time_word(when):
+    assert run(f"Managers can approve refunds {when}.")[2].reading.object == "refund"
