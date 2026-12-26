@@ -104,6 +104,14 @@ Workspace = Annotated[str, Depends(require_workspace)]
 SpecVersion = Annotated[str | None, Query(max_length=80)]
 RecordId = Annotated[str, PathParameter(max_length=80)]
 
+
+
+@app.get("/static/config.js", include_in_schema=False)
+def own_config() -> Response:
+    """A page served from here uses this API, whatever address the static site is set to."""
+    return Response('window.SPECLINT_CONFIG = {"apiBaseUrl": ""};\n', media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 if STATIC_PATH.exists():
     app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")
 
