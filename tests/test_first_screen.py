@@ -495,18 +495,36 @@ def test_the_summary_counts_what_is_left(severities, settled, says):
     assert out["summary"] == says
 
 
+VERDICT = """
+    state.report.verdict = 'VERDICT_HERE';
+    state.report.issues = SEVERITIES_HERE.map((severity, index) => ({ ...state.report.issues[index], severity }));
+    for (const index of SETTLED_HERE) state.decisions[state.report.issues[index].id] = { status: 'decided', decisionNote: 'Yes', owner: 'Sam' };
+    renderReport();
+    out.says = verdictLabel(state.report);
+    out.shown = els.verdictText.textContent;
+    out.export = reportMarkdown();
+"""
+
+
 @pytest.mark.parametrize(
-    ("verdict", "issues", "says"),
+    ("verdict", "severities", "settled", "says"),
     [
-        ("does_not_compile", 7, "Still a lot to decide"),
-        ("compiles_with_warnings", 2, "Nearly there"),
-        ("compiles", 0, "No gaps found"),
-        ("compiles", 2, "Nearly there"),  # small gaps are still gaps
+        ("does_not_compile", ["high", "high", "medium"], [], "Still a lot to decide"),
+        ("compiles_with_warnings", ["high", "medium"], [], "Not ready yet"),
+        ("compiles_with_warnings", ["critical"], [], "Not ready yet"),
+        ("compiles", ["high"], [], "Not ready yet"),
+        ("compiles_with_warnings", ["high", "high", "low"], [0], "Not ready yet"),  # one of the two is still open
+        ("compiles_with_warnings", ["high", "low"], [0], "Nearly there"),
+        ("compiles_with_warnings", ["medium", "low"], [], "Nearly there"),
+        ("compiles", ["low"], [], "Nearly there"),  # small gaps are still gaps
+        ("compiles", [], [], "No gaps found"),
     ],
 )
-def test_the_verdicts_are_friendly_and_true(verdict, issues, says):
-    out = run(f"out.says = verdictLabel({{ verdict: '{verdict}', issues: Array({issues}).fill({{}}) }});")
-    assert out["says"] == says
+def test_the_verdicts_are_friendly_and_true(verdict, severities, settled, says):
+    """"Nearly there" used to be said with a serious gap open."""
+    script = VERDICT.replace("VERDICT_HERE", verdict).replace("SEVERITIES_HERE", json.dumps(severities)).replace("SETTLED_HERE", json.dumps(settled))
+    out = run(START + script)
+    assert out["says"] == out["shown"] == says and f"/100 - {says}\n" in out["export"]
     for old in ("Does not compile", "Compiles", "ready to build"):
         assert old not in SCRIPT and old not in PAGE
 

@@ -457,9 +457,11 @@ function toast(message) {
   toast.timer = window.setTimeout(() => els.toast.classList.remove("show"), 2800);
 }
 
-// The API's own names stay as they are. "No gaps found" is only said when there are none, not even small ones.
+// The API's own names stay as they are. "Nearly there" is only said once no serious gap is open, and "No gaps found"
+// when there are none, not even small ones.
 function verdictLabel({ verdict, issues }) {
   if (verdict === "does_not_compile") return "Still a lot to decide";
+  if (rowsShown("action").some(({ issue }) => isSerious(issue))) return "Not ready yet";
   return verdict === "compiles" && !issues.length ? "No gaps found" : "Nearly there";
 }
 
