@@ -1,6 +1,6 @@
 # Holdout run
 
-- Run once on 26 December 2026, on commit `1f8987583503da3ff71033add0be3c1887955afe`.
+- Run once on 26 December 2026, on commit `f5c540e269254000c8115a9bb875032493895b33`.
 - Default settings: Balanced, General, no context.
 - 11 specs and their expectations written by Pranav Rana before the run, without seeing the output.
 - Expectations matched to issues by hand afterwards. An expectation counts as found only when a scored issue is about the same gap in the same behaviour. A general or neighbouring issue does not count.

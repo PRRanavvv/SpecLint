@@ -1,6 +1,6 @@
 """The 21 tests SpecLint had before the launch work.
 
-Two of them were changed in commit 363c2d0 (Phase 1) because they required wrong wording: the password
+Two of them were changed in commit b557d58 (Phase 1) because they required wrong wording: the password
 reset test expected the object "password reset token" for a spec that says "reset link", and the vague
 spec test expected the filler "Primary object: unspecified." The three decision log tests and
 the storage outage test have sent a workspace key since Phase 3, because nothing is saved without one.
