@@ -2,6 +2,7 @@ const SUPPRESSIONS_STORAGE_KEY = "speclint-suppressions";
 const DECISIONS_STORAGE_KEY = "speclint-decisions";
 const RUN_HISTORY_STORAGE_KEY = "speclint-run-history";
 const WORKSPACE_STORAGE_KEY = "speclint-workspace";
+const IDEA_STORAGE_KEY = "speclint-idea"; // written by landing.js
 const WORKSPACE_KEY = /^[0-9a-f]{64}$/;
 const THEME_STORAGE_KEY = "speclint-stone-theme";
 const API_BASE_URL = (window.SPECLINT_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
@@ -1015,12 +1016,16 @@ function actionsMarkup({ issue, kind, status }) {
   return `<div class="actions">${buttons.join("")}</div>`;
 }
 
+// The landing page says that ideas aren't saved on the server. This is where a sentence of one can be.
+const KEPT = `<small>Your name, your note and the sentence it's about are saved on our server and deleted 30 days after the last change.</small>`;
+
 function decisionForm(issue) {
   return `
     <form class="settle decision-form" data-issue-id="${escapeHtml(issue.id)}">
       <p>${escapeHtml(issue.to_decide || "What did you decide?")}</p>
       <label><span>Decision</span><textarea name="decisionNote" maxlength="620" required></textarea></label>
       <label><span>Decided by</span><input name="owner" maxlength="80" autocomplete="off" required /></label>
+      ${KEPT}
       <div>
         <button class="btn btn-main" type="submit">Save decision</button>
         <button class="btn" type="button" data-action="cancel" data-issue-id="${escapeHtml(issue.id)}">Cancel</button>
@@ -1037,6 +1042,7 @@ function suppressionForm(issue) {
         <label><span>Accepted by</span><input name="owner" maxlength="80" autocomplete="off" required /></label>
         <label><span>Until</span><input name="expiresAt" type="date" min="${todayIso()}" required /></label>
       </div>
+      ${KEPT}
       <div>
         <button class="btn btn-main" type="submit">Accept risk</button>
         <button class="btn" type="button" data-action="cancel" data-issue-id="${escapeHtml(issue.id)}">Cancel</button>
@@ -2043,6 +2049,24 @@ function loadFromHash() {
   return false;
 }
 
+// Text typed on the landing page. It comes through sessionStorage, never in the address, and is taken out at once.
+function takeIdea() {
+  try {
+    const idea = asText(window.sessionStorage.getItem(IDEA_STORAGE_KEY));
+    window.sessionStorage.removeItem(IDEA_STORAGE_KEY);
+    return idea;
+  } catch {
+    return "";
+  }
+}
+
+function openIdea(idea) {
+  if (!idea.trim()) return false;
+  els.titleInput.value = "";
+  els.specInput.value = idea;
+  return "idea";
+}
+
 // Events
 
 els.specForm.addEventListener("submit", (event) => {
@@ -2154,8 +2178,9 @@ themePreference?.addEventListener?.("change", (event) => {
 
 renderExamples();
 wake();
-const loaded = loadFromHash();
+const idea = takeIdea();
+const loaded = loadFromHash() || openIdea(idea);
 // After a reload a browser can put back what the visitor had typed. That is not the sample.
 const isSampleSpec = els.specInput.value === state.examples[0].spec_text;
 if (!loaded && isSampleSpec) showSample();
-else if (loaded !== "analysis") analyze({ recordHistory: loaded === "spec", focusResult: false });
+else if (loaded !== "analysis") analyze({ recordHistory: Boolean(loaded), focusResult: loaded === "idea" });

@@ -141,3 +141,35 @@ def test_reaching_the_limit_says_when_to_try_again():
     reply = {"status": 429, "body": {"detail": "Too many requests.", "retry_after": 37}}
     out = run(f"els.specInput.value = '{TEXT}'; replies['POST /api/analyze'] = {json.dumps(reply)}; await analyze(); {STATUS} out.text = els.specInput.value;")
     assert "limit" in words(out["status"]) and "37 seconds" in words(out["status"]) and out["text"] == TEXT
+
+
+# An idea typed on the landing page
+
+SENT = "out.sent = requests.filter(({ method }) => method === 'POST').map(({ body }) => JSON.parse(body).spec_text);"
+
+
+def test_an_idea_from_the_landing_page_is_checked_at_once_and_only_once():
+    out = run(f"{SENT} out.text = els.specInput.value; out.left = [...handedOver.keys()]; out.label = els.sampleNote.hidden; out.history = state.history.length; out.addresses = addresses;", session={"speclint-idea": TEXT})
+    assert out == {"sent": [TEXT], "text": TEXT, "left": [], "label": True, "history": 1, "addresses": []}
+
+
+def test_an_idea_from_the_landing_page_waits_for_a_sleeping_server():
+    out = run(f"out.before = requests.filter(({{ method }}) => method === 'POST').length; await tick(1500); {STATUS} {READY} await tick(5000); {SENT}", ASLEEP, session={"speclint-idea": TEXT})
+    assert out["before"] == 0 and out["sent"] == [TEXT] and "Waking" in words(out["status"])
+
+
+def test_a_share_link_wins_over_an_idea_that_was_left_behind():
+    out = run(f"{SENT} out.text = els.specInput.value; out.left = [...handedOver.keys()];", session={"speclint-idea": TEXT}, hash=shared({"report": REPORT, "spec": SPEC}))
+    assert out == {"sent": [], "text": SPEC, "left": []}
+
+
+def test_without_an_idea_or_storage_the_sample_is_shown_as_before():
+    assert run(f"{SENT} out.label = !els.sampleNote.hidden;", blocked=True) == {"sent": [], "label": True}
+
+
+def test_the_forms_say_that_the_server_keeps_the_sentence():
+    """The landing page says that ideas aren't saved. A record keeps the sentence it is about, so it says so first."""
+    out = run("const issue = SAMPLE.report.issues[0]; out.forms = [decisionForm(issue), suppressionForm(issue)];")
+    for form in out["forms"]:
+        assert "the sentence it's about are saved on our server and deleted 30 days after the last change" in words(form)
+        assert words(form).index("saved on our server") < words(form).index("Cancel")

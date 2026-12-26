@@ -217,7 +217,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .settle { display: grid; gap: 12px; max-width: 560px; margin-top: 12px; }
 .settle p { font-weight: 600; }
 .settle label { display: grid; gap: 4px; }
-.settle label span { color: var(--muted); font-size: 13px; line-height: 18px; }
+.settle label span, .settle small { color: var(--muted); font-size: 13px; line-height: 18px; }
 .settle input, .settle textarea { width: 100%; padding: 0 8px; }
 .settle textarea { height: 72px; padding: 6px 8px; resize: vertical; }
 .settle div { display: flex; flex-wrap: wrap; gap: 8px; }
