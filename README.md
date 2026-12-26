@@ -6,7 +6,7 @@ It works by rules, not by a language model. The same spec always gives the same 
 
 Demo: not deployed yet
 
-![A spec about transferring a workspace, scored 45 out of 100, with four issues listed beside it](docs/speclint.png)
+![A group chat idea in three sentences, with 7 things to decide listed beside it and a score of 13 out of 100](docs/speclint.png)
 
 ## What it does
 

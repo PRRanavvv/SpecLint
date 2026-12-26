@@ -108,6 +108,7 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .issues-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 20px 0 10px; color: var(--soft); font-size: 14.5px; line-height: 1.5; }
 .issues-head label { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; font-weight: 340; }
 .issues-head select { min-height: 36px; color: var(--ink); font-size: 14.5px; }
+.read-as { text-wrap: balance; }
 .read-as svg { margin: 0 5px; vertical-align: -1px; }
 
 /* The question list of the landing page, with something to do in the open row */
@@ -203,6 +204,8 @@ mark { border-radius: 3px; background: var(--marked); box-shadow: 0 0 0 3px var(
 .cell-name { display: none; }
 
 #historyList { border-bottom: 1px solid var(--line); }
+#historyList:has(.none) { border: 0; }
+#historyList .none { padding: 0; border: 0; }
 .run { display: grid; grid-template-columns: minmax(0, 1fr) 116px 88px 120px auto; align-items: baseline; gap: 0 24px; width: 100%; padding: 13px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--soft); font-size: 15px; text-align: left; }
 .run b { color: var(--ink); font-size: 16px; font-weight: 420; overflow-wrap: anywhere; }
 .run-restore { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -221,6 +224,10 @@ footer .foot { padding-bottom: 40px; }
 .is-shared-view :is(.controls, .context, .bottom p, #clearButton, #shareButton, #useRewriteButton) { display: none; }
 .is-shared-view .title { padding-top: 18px; }
 .is-shared-view .bottom { justify-content: flex-end; }
+
+@media (max-width: 1100px) {
+  footer .foot span { flex: 1 0 100%; }
+}
 
 /* Smaller screens: the text first, then the results */
 
@@ -258,6 +265,7 @@ footer .foot { padding-bottom: 40px; }
   .lead :is(h2, .score p) { grid-row: 1; }
   .lead :is(#verdictText, #settledText) { grid-row: 2; margin-top: 4px; font-size: 16px; text-align: left; }
   .lead p:not(.score p:first-child) { grid-column: 1 / -1; }
+  #sampleNote .wide { display: none; }
   .more dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .more dd { margin-bottom: 8px; }
   .tab-row { display: block; border-bottom: 0; }
@@ -286,7 +294,6 @@ footer .foot { padding-bottom: 40px; }
   .run :is(.run-count, .run-score, .run-time) { order: 2; }
   .toast { right: 20px; bottom: 20px; }
   footer .foot { gap: 6px 24px; margin-top: 56px; }
-  footer .foot span { flex: 1 0 100%; }
 }
 
 /* A thumb needs 44px */
