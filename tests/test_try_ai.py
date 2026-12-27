@@ -36,6 +36,7 @@ def test_it_prints_the_questions_for_every_idea(site, capsys, monkeypatch):
         assert try_ai.main(["--api", "https://site.example"]) == 0
         assert len(server.seen) == len(try_ai.IDEAS)
         out = capsys.readouterr().out
+        assert "Live questions are on." in out
         assert out.count(GOOD[1]["ask"]) == len(try_ai.IDEAS) and KEY not in out
         assert try_ai.main(["--api", "https://site.example", "--app", "Chat", "--idea", "pin a message"]) == 0
         assert "pin a message" in capsys.readouterr().out

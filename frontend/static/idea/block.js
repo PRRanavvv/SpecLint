@@ -260,6 +260,11 @@ function paint() {
   }
   pen.globalAlpha = 1;
 }
+// A phone can take the picture away while the page is in the background. It comes back empty.
+canvas.addEventListener("contextrestored", () => {
+  speck = null;
+  paint();
+});
 addEventListener("resize", () => {
   paint();
   if (state) grow();

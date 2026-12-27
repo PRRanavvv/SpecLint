@@ -41,7 +41,7 @@ def lines(answer):
 
 def test_without_a_key_it_is_off_and_says_so(client):
     assert questions.service() is None
-    assert client.get("/api/health").json() == {"status": "ok", "app": "SpecLint", "ai": None}
+    assert client.get("/api/health").json() == {"status": "ok", "app": "SpecLint", "ai": False}
     answer = client.post("/api/questions", json=IDEA)
     assert (answer.status_code, answer.json()["reason"]) == (503, "off")
 
@@ -54,7 +54,21 @@ def test_one_key_is_all_it_takes(client, monkeypatch, name, says, url, model):
     monkeypatch.setenv(name, KEY)
     found = questions.service()
     assert (found.name, found.url, found.model, found.key) == (says, url, model, KEY)
-    assert client.get("/api/health").json()["ai"] == says
+    assert client.get("/api/health").json()["ai"] is True
+
+
+def test_nothing_public_names_the_service(client, monkeypatch):
+    """Only the server's log, its settings and DEPLOY.md do."""
+    names = re.compile("openai|deepseek|gpt-|a-model", re.IGNORECASE)
+    pages = [path for path in (ROOT / "frontend").rglob("*") if path.suffix in {".html", ".js", ".css", ".svg"}]
+    assert len(pages) > 10
+    assert [path.name for path in [*pages, ROOT / "README.md"] if names.search(path.read_text(encoding="utf-8"))] == []
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    for plan in ({}, {"status": 401}, {"status": 429}):
+        with service(**plan) as server:
+            monkeypatch.setitem(questions.SERVICES, "OPENAI_API_KEY", {**questions.SERVICES["OPENAI_API_KEY"], "url": server.url})
+            for answer in (client.get("/api/health"), client.get("/openapi.json"), client.post("/api/questions", json=IDEA)):
+                assert not names.search(answer.text + str(answer.headers)), answer.text[:300]
 
 
 def test_the_model_can_be_changed_without_touching_code(monkeypatch):
@@ -106,7 +120,7 @@ def test_a_local_file_in_another_encoding_does_not_break_the_server(client, monk
     file = tmp_path / ".env"
     file.write_text(f"OPENAI_API_KEY={KEY}\n", encoding="utf-16")
     monkeypatch.setattr(questions, "LOCAL_FILE", file)
-    assert client.get("/api/health").json()["ai"] == "OpenAI"
+    assert client.get("/api/health").json()["ai"] is True
 
 
 # What is sent
@@ -266,6 +280,24 @@ def test_it_can_ask_what_kind_first_or_say_that_it_is_not_an_idea(client, monkey
     with service(text=as_text([{"not": "Type a feature you want to add."}])) as server:
         use(monkeypatch, server)
         assert lines(client.post("/api/questions", json=IDEA)) == [{"not": "Type a feature you want to add."}, {"done": True}]
+
+
+@pytest.mark.parametrize("extra", ["Something else", "something else.", "Other", "Others", "None of these", " NONE OF THESE! ", "Something else\u2026"])
+def test_the_page_adds_something_else_itself(client, monkeypatch, extra):
+    """The AI offering it too put the same button there twice."""
+    asked = ask(1, choices=[{"label": label, "means": "It does.", "adds": []} for label in (extra, "Yes", "No", "Later", "Never")])
+    with service(text=as_text([{**HEAD, "kind": {"ask": "What kind is it?", "picks": [extra, "Music", "Milk"]}}, asked])) as server:
+        use(monkeypatch, server)
+        head, question, _ = lines(client.post("/api/questions", json=IDEA))
+    assert head["kind"]["picks"] == ["Music", "Milk"]
+    assert [choice["label"] for choice in question["choices"]] == ["Yes", "No", "Later", "Never"]  # and it takes nobody's place
+
+
+def test_a_real_choice_that_only_begins_like_that_stays(client, monkeypatch):
+    kind = {"ask": "What comes?", "picks": ["Something else comes instead", "Other students decide", "None of these people pay"]}
+    with service(text=as_text([{**HEAD, "kind": kind}])) as server:
+        use(monkeypatch, server)
+        assert lines(client.post("/api/questions", json=IDEA))[0]["kind"] == kind
 
 
 def test_an_answer_that_breaks_off_keeps_what_came(client, monkeypatch):

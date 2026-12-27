@@ -53,7 +53,7 @@ python -m uvicorn backend.app.main:app --port 8000 --no-proxy-headers
 
 On macOS or Linux, activate with `source .venv/bin/activate`. Then open http://127.0.0.1:8000. The landing page is at `/`, and the two tools are at `/idea` and `/app`.
 
-For live questions, copy `.env.example` to `.env`, paste one key into it and start the server again. OpenAI and DeepSeek need nothing else.
+For live questions, copy `.env.example` to `.env`, paste one key into it and start the server again. The first two in that file need nothing else.
 
 The SpecLint results on the landing page are generated. After changing a rule or an example on that page, run `python -m scripts.build_landing`.
 
@@ -71,7 +71,7 @@ After changing a rule or an example, write the sample again with `python -m scri
 
 ## What is stored, and for how long
 
-**An idea** isn't stored anywhere by SpecLint, and it's gone when you close the page. When live questions are on, the idea and the kind of app are sent to the AI service, which has its own rules about what it keeps. The page says so under the box, with the service's name.
+**An idea** isn't stored anywhere by SpecLint, and it's gone when you close the page. When live questions are on, the idea and the kind of app are sent to the AI service, which has its own rules about what it keeps. The page says under the box that an AI reads it.
 
 **A written spec** never goes to an AI service.
 
@@ -92,7 +92,7 @@ This is a public demo without accounts. Don't paste confidential specs.
 
 ## How well it works
 
-**Ideas.** On 30 new ideas with 150 decisions a person would expect, the page's own questions raised 43 fully and 43 in part. An AI wrote those ideas and graded the answers, so take it as a rough guide. Live questions depend on the model behind the key, and haven't been measured with OpenAI or DeepSeek yet.
+**Ideas.** On 30 new ideas with 150 decisions a person would expect, the page's own questions raised 43 fully and 43 in part. An AI wrote those ideas and graded the answers, so take it as a rough guide. Live questions depend on the model behind the key, and haven't been measured with a real one yet.
 
 **Written specs: the holdout.** Eleven specs of everyday products, six complete and five thin. The specs and the expected gaps were written before the run, without seeing any output, and SpecLint was run on them once.
 

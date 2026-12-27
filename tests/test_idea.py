@@ -147,7 +147,7 @@ const out = {};
 
 LIVE = """
   await open();
-  await until(() => !$("#who").textContent.includes("may be sent"), "who reads the idea");
+  await until(() => !$("#who").textContent.includes("may poke"), "who reads the idea");
   out.told = $("#who").textContent;
   await check("unsend a message", "Team chat app");
   out.questions = cards();
@@ -203,7 +203,7 @@ OFF = """
   await open();
   const real = frame.contentWindow.fetch;
   frame.contentWindow.fetch = (address, options) => { sent.push(`${options?.method || "GET"} ${address}`); return real.call(frame.contentWindow, address, options); };
-  await until(() => !$("#who").textContent.includes("may be sent"), "who reads the idea");
+  await until(() => !$("#who").textContent.includes("may poke"), "who reads the idea");
   out.told = $("#who").textContent;
   await check("let someone unsend a message for everyone, even if they already saw it", "Team chat app");
   out.questions = cards();
@@ -221,7 +221,7 @@ OFF = """
     await open(size);
     const width = () => page.documentElement.scrollWidth - frame.contentWindow.innerWidth;
     const found = { empty: width() };
-    await until(() => !$("#who").textContent.includes("may be sent"), "who reads the idea");
+    await until(() => !$("#who").textContent.includes("may poke"), "who reads the idea");
     await check("auto-split recurring bills like rent and utilities when someone moves out mid-month", "Group expense splitter");
     found.asking = width();
     await press(".ask .pick", $$(".ask .pick").length - 1);
@@ -249,7 +249,7 @@ LATE = """
   document.body.append(frame);
   await new Promise((done) => (frame.onload = done));
   page = frame.contentDocument;
-  await until(() => frame.contentWindow.eval("live.by !== undefined"), "the server's answer");
+  await until(() => frame.contentWindow.eval("live.on !== undefined"), "the server's answer");
   await pause(50);
   out.before = $("#who").textContent;
   const below = () => $("#out").getBoundingClientRect().top - $("#form").getBoundingClientRect().bottom;
@@ -317,7 +317,7 @@ def play(body):
     """What the stand-in service answers to each idea."""
     said = body["messages"][1]["content"]
     if "pause a subscription" in said and "Milk" not in said:
-        return as_text([{**HEAD, "kind": {"ask": "What kind of subscription is it?", "picks": ["Milk", "Music"]}}])
+        return as_text([{**HEAD, "kind": {"ask": "What kind of subscription is it?", "picks": ["Milk", "Music", "Something else"]}}])
     if "hello there" in said:
         return as_text([{"not": "Type something you want to add to an app."}])
     if "nasty" in said:
@@ -355,6 +355,10 @@ def off():
     return found
 
 
+ON = "An AI will poke holes in this, so keep your secrets out of it."
+WAITING = "An AI may poke holes in this, so keep your secrets out of it."
+
+
 @needs_browser
 def test_live_questions_can_be_answered_and_end_in_a_plan():
     found = live()
@@ -366,19 +370,19 @@ def test_live_questions_can_be_answered_and_end_in_a_plan():
 
 @needs_browser
 def test_the_page_says_who_reads_the_idea():
-    assert live()["told"].startswith("An AI service reads your idea")
+    assert live()["told"] == ON
     assert off()["told"] == "Your idea stays in this browser."
 
 
 @needs_browser
-@pytest.mark.parametrize(("key", "told"), [(KEY, "An AI service reads your idea"), ("", "Your idea stays in this browser.")], ids=["with a key", "without a key"])
+@pytest.mark.parametrize(("key", "told"), [(KEY, ON), ("", "Your idea stays in this browser.")], ids=["with a key", "without a key"])
 def test_the_page_says_who_reads_the_idea_even_when_its_last_script_is_late(key, told, monkeypatch):
     """The server's answer used to be lost then, and the page never said that an idea goes to an AI service."""
     for name, value in {"AI_API_KEY": key, "AI_BASE_URL": "http://127.0.0.1:1/v1", "AI_MODEL": "a-model"}.items():
         monkeypatch.setenv(name, value)
     found = browse(FLOWS.replace("STEPS", LATE))
     assert "error" not in found, found["error"]
-    assert "may be sent to an AI service" in found["before"] and found["after"].startswith(told)
+    assert (found["before"], found["after"]) == (WAITING, told)
     assert found["moved"] == 0  # a shorter line must not pull the page up under a thumb
 
 
@@ -398,6 +402,7 @@ def test_live_questions_get_the_situations_the_page_recognised():
 def test_it_asks_what_kind_and_then_asks_again_with_the_answer():
     found = live()
     assert "What kind of subscription is it?" in found["kind"] and found["afterKind"] == 7
+    assert found["kind"].count("Something else") == 1  # the page's own
     assert any("pause a subscription" in said and "Kind of app: \"Milk\"" in said for said in found["asked"])
 
 

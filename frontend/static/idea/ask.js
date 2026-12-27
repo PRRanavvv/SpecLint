@@ -35,24 +35,24 @@ const AI_PARTS = [
 
 const API = (window.SPECLINT_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-const live = { by: undefined, answers: new Map() }; // who writes them: undefined until the server has answered, null when nobody does
+const live = { on: undefined, answers: new Map() }; // undefined until the server has answered, then true or false
 
 // A server that sleeps needs up to a minute to answer
-async function askWho() {
+async function askWhetherOn() {
   for (const until = Date.now() + 90000; Date.now() < until; await pause(2000)) {
     try {
       const response = await fetch(`${API}/api/health`, { signal: AbortSignal.timeout(20000) });
       const health = await response.json();
-      if (health.app === "SpecLint") return health.ai || null;
+      if (health.app === "SpecLint") return Boolean(health.ai);
     } catch {
       // Not awake yet, or no connection.
     }
   }
-  return null;
+  return false;
 }
-const awake = askWho().then((by) => {
-  live.by = by;
-  if (!by) loadFeatures().catch(() => {});
+const awake = askWhetherOn().then((on) => {
+  live.on = on;
+  if (!on) loadFeatures().catch(() => {});
 });
 
 let loading = null;
@@ -103,12 +103,12 @@ async function askLive(mine) {
   const ai = (mine.ai = { on: true, waiting: true, list: [], head: null, kind: null, not: "", note: null });
   const stop = (mine.stop = new AbortController());
   const still = () => state === mine && !stop.signal.aborted;
-  if (live.by === undefined) {
+  if (live.on === undefined) {
     loadFeatures().catch(() => {}); // it may be needed in a moment
     await Promise.race([awake, pause(5000)]);
   }
   if (!still()) return;
-  if (!live.by) return askOwn(mine, live.by === undefined ? "asleep" : null);
+  if (!live.on) return askOwn(mine, live.on === undefined ? "asleep" : null);
 
   const body = JSON.stringify({ idea: mine.text, app: mine.app, kind: mine.which?.label || "", notes: notesFor(mine.text, mine.app) });
   let why = "failed";
@@ -161,7 +161,7 @@ async function askOwn(mine, note = null) {
   Object.assign(mine, { ai: { on: false, note }, answers: {}, open: null });
   if (note === "asleep") {
     awake.then(() => {
-      if (state === mine && !mine.ai.on) redraw(() => (mine.ai.note = live.by ? "awake" : null));
+      if (state === mine && !mine.ai.on) redraw(() => (mine.ai.note = live.on ? "awake" : null));
     });
   }
   carryOver();

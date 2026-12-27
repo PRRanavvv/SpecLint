@@ -177,10 +177,9 @@ def tool() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict[str, str | None]:
-    """Also says who writes live questions, or null when nobody does."""
-    service = questions.service()
-    return {"status": "ok", "app": "SpecLint", "ai": service.name if service else None}
+def health() -> dict[str, str | bool]:
+    """Also says whether live questions are on."""
+    return {"status": "ok", "app": "SpecLint", "ai": questions.service() is not None}
 
 
 @app.post("/api/questions")
