@@ -36,11 +36,10 @@ def main(arguments: list[str]) -> int:
     chosen = options.parse_args(arguments)
     api = chosen.api.rstrip("/")
     try:
-        service = json.loads(fetch(f"{api}/api/health")[1]).get("ai")
-        if not service:
+        if not json.loads(fetch(f"{api}/api/health")[1]).get("ai"):
             print("Live questions are off. Either no key is set, or the server hasn't restarted since you added it.")
             return 1
-        print(f"Live questions are on, written by: {service}")
+        print("Live questions are on.")
         for app, idea in [(chosen.app, chosen.idea)] if chosen.idea else IDEAS:
             print(f"\n{idea}{f' ({app})' if app else ''}")
             status, text = fetch(f"{api}/api/questions", {"idea": idea, "app": app})

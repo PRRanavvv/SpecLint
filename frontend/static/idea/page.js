@@ -307,7 +307,7 @@ function check(text, app = $("app").value) {
   const has = understand(text, project.app).has;
   if (!same) project.have = new Set();
   for (const id of has) project.have.add(id);
-  if (live.by === null && LIB) askOwn(state);
+  if (live.on === false && LIB) askOwn(state);
   else {
     askLive(state);
     render();
@@ -527,10 +527,10 @@ themeToggle.addEventListener("click", () => {
 });
 nameToggle();
 
-// Until the server has answered, the page itself says that an idea may be sent.
+// Until the server has answered, the page itself says that an AI may read the idea.
 function showWho() {
   $("who").style.minHeight = `${$("who").getBoundingClientRect().height}px`; // the new line can be shorter, and what is below stays where it is
-  $("who").textContent = live.by ? `${live.by} reads your idea to write the questions, so leave out anything private.` : "Your idea stays in this browser.";
+  $("who").textContent = live.on ? "An AI will poke holes in this, so keep your secrets out of it." : "Your idea stays in this browser.";
 }
 awake.then(showWho);
 

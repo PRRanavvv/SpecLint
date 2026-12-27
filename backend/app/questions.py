@@ -192,11 +192,16 @@ def _list(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
+def _is_offered_anyway(label: str) -> bool:
+    """The page adds its own "Something else", so one from the service would be there twice."""
+    return re.sub(r"[^a-z ]", "", label.lower()).strip() in {"something else", "other", "others", "none of these"}
+
+
 def _head(found: dict) -> dict | None:
     name = _text(found.get("name"), 60)
     kind = found.get("kind") if isinstance(found.get("kind"), dict) else {}
     ask = _text(kind.get("ask"), 90)
-    picks = [text for pick in _list(kind.get("picks")) if (text := _text(pick, 40))][:5]
+    picks = [text for pick in _list(kind.get("picks")) if (text := _text(pick, 40)) and not _is_offered_anyway(text)][:5]
     hard = [text for item in _list(found.get("hard")) if (text := _text(item, 60))][:3]
     return {"name": name, "reading": _text(found.get("reading"), 220), "hard": hard, "kind": {"ask": ask, "picks": picks} if ask and len(picks) > 1 else None} if name else None
 
@@ -204,7 +209,7 @@ def _head(found: dict) -> dict | None:
 def _question(found: dict) -> dict | None:
     choices = []
     for choice in _list(found.get("choices")):
-        if isinstance(choice, dict) and (label := _text(choice.get("label"), 60)):
+        if isinstance(choice, dict) and (label := _text(choice.get("label"), 60)) and not _is_offered_anyway(label):
             choices.append({"label": label, "means": _text(choice.get("means"), 220) or label, "adds": [part for part in _list(choice.get("adds")) if part in NOTES["parts"]]})
     ask = _text(found.get("ask"), 170)
     return {"ask": ask, "why": _text(found.get("why"), 220), "choices": choices[:4]} if ask and len(choices) > 1 else None
