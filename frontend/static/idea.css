@@ -143,6 +143,17 @@ details.later summary { padding: 13px 0; color: var(--soft); font-size: 15px; cu
   .card .in { padding-left: 0; }
   .call { padding: 22px 20px; }
 }
+/* A thumb needs 44px. The header and the footer get it from site.css. */
+@media (max-width: 860px) and (pointer: coarse) {
+  .line { align-items: center; margin-bottom: 6px; padding-bottom: 2px; }
+  .idea-box { padding-top: 10px; }
+  body[data-on] .idea-box { padding-top: 8px; }
+  .line input, .pick, .own input, .own button, .chip, .link, .read select, .team select, .take .btn, .parts label, details.later summary { min-height: 44px; }
+  .read .say select, .ask .say select, .say select, .hinge textarea { min-height: 44px; }
+  body[data-on] .idea-box textarea { min-height: 44px; padding: 7px 0; }
+  .real a { display: inline-flex; align-items: center; min-height: 44px; }
+  .real { margin-top: 6px; }
+}
   .picks.yes { margin-top: 20px; }
   .read.hard { margin-top: 12px; }
   .read.hard select { max-width: 190px; }

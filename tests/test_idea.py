@@ -17,6 +17,7 @@ from tests.test_in_browser import BROWSER, TOOL, browse
 HERE = Path(__file__).parent
 STATIC = HERE.parent / "frontend" / "static"
 PAGE = (STATIC / "idea.html").read_text(encoding="utf-8") if (STATIC / "idea.html").exists() else ""
+TOUCHED = ["360x740", "390x844", "768x1024"]
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 needs_browser = pytest.mark.skipif(not BROWSER, reason="needs Edge or Chrome")
 
@@ -146,7 +147,7 @@ const out = {};
 
 LIVE = """
   await open();
-  await until(() => $("#who").textContent, "who reads the idea");
+  await until(() => !$("#who").textContent.includes("may be sent"), "who reads the idea");
   out.told = $("#who").textContent;
   await check("unsend a message", "Team chat app");
   out.questions = cards();
@@ -202,7 +203,7 @@ OFF = """
   await open();
   const real = frame.contentWindow.fetch;
   frame.contentWindow.fetch = (address, options) => { sent.push(`${options?.method || "GET"} ${address}`); return real.call(frame.contentWindow, address, options); };
-  await until(() => $("#who").textContent, "who reads the idea");
+  await until(() => !$("#who").textContent.includes("may be sent"), "who reads the idea");
   out.told = $("#who").textContent;
   await check("let someone unsend a message for everyone, even if they already saw it", "Team chat app");
   out.questions = cards();
@@ -220,7 +221,7 @@ OFF = """
     await open(size);
     const width = () => page.documentElement.scrollWidth - frame.contentWindow.innerWidth;
     const found = { empty: width() };
-    await until(() => $("#who").textContent, "who reads the idea");
+    await until(() => !$("#who").textContent.includes("may be sent"), "who reads the idea");
     await check("auto-split recurring bills like rent and utilities when someone moves out mid-month", "Group expense splitter");
     found.asking = width();
     await press(".ask .pick", $$(".ask .pick").length - 1);
@@ -234,6 +235,69 @@ OFF = """
       if (control.getBoundingClientRect().top < $(".top").getBoundingClientRect().bottom - 1) found.hidden.push(control.outerHTML.slice(0, 60));
     }
     out.sizes[size] = found;
+  }
+"""
+
+# The page's last script comes after the server's answer, as it can on a slow connection.
+LATE = """
+  const last = '<script src="/static/idea/page.js" defer></' + 'script>';
+  const whole = await (await fetch("/static/idea.html")).text();
+  if (!whole.includes(last)) throw new Error("page.js is loaded in another way now");
+  frame = document.createElement("iframe");
+  frame.srcdoc = whole.replace(last, "");
+  document.body.append(frame);
+  await new Promise((done) => (frame.onload = done));
+  page = frame.contentDocument;
+  await until(() => frame.contentWindow.eval("live.by !== undefined"), "the server's answer");
+  await pause(50);
+  out.before = $("#who").textContent;
+  const script = Object.assign(page.createElement("script"), { src: "/static/idea/page.js" });
+  page.head.append(script);
+  await new Promise((done) => (script.onload = done));
+  await pause(50);
+  out.after = $("#who").textContent;
+"""
+
+# Every control on the page that is less than 44px high, on a screen that is touched. The browser here has a mouse, so
+# the rules for touch are switched on by hand.
+TOUCH = """
+  const touch = () => {
+    for (const sheet of page.styleSheets)
+      for (const { media } of sheet.cssRules)
+        if (media?.mediaText.includes("(pointer: coarse)")) media.mediaText = media.mediaText.replace("(pointer: coarse)", "(min-width: 0px)");
+  };
+  const measure = (found, state) => {
+    for (const details of $$("details")) details.open = true;
+    const controls = $$("main :is(a, button, select, summary, textarea, input)").filter((control) => control.checkVisibility());
+    for (const control of controls) {
+      const height = (control.type === "checkbox" ? control.closest("label") : control).getBoundingClientRect().height;
+      found.seen.add(control.dataset.key?.replace(/-.*/, "") || control.id || control.className || control.tagName);
+      if (height < 43.9) found.small.push(`${state}: ${control.dataset.key || control.id || control.outerHTML.slice(0, 60)} ${height}`);
+    }
+    found.sideways = Math.max(found.sideways, page.documentElement.scrollWidth - frame.contentWindow.innerWidth);
+  };
+  for (const size of SIZES) {
+    await open(size);
+    touch();
+    const found = { small: [], seen: new Set(), sideways: 0 };
+    measure(found, "empty");
+    await check("let someone unsend a message for everyone, even if they already saw it", "Team chat app");
+    measure(found, "questions");
+    await press("[data-other]");
+    measure(found, "not this");
+    await press("[data-other]");
+    while ($(".card[data-open] [data-pick]")) {
+      await press(".card[data-open] [data-pick]", 1);
+      measure(found, "answering");
+    }
+    await press(".call [data-pick]", 1);
+    await press("[data-show]");
+    measure(found, "plan");
+    await check("auto-split recurring bills like rent and utilities when someone moves out mid-month", "Group expense splitter");
+    measure(found, "which one");
+    await check("pin it");
+    measure(found, "unclear");
+    out[size] = { ...found, seen: [...found.seen] };
   }
 """
 
@@ -295,6 +359,17 @@ def test_live_questions_can_be_answered_and_end_in_a_plan():
 def test_the_page_says_who_reads_the_idea():
     assert live()["told"].startswith("An AI service reads your idea")
     assert off()["told"] == "Your idea stays in this browser."
+
+
+@needs_browser
+@pytest.mark.parametrize(("key", "told"), [(KEY, "An AI service reads your idea"), ("", "Your idea stays in this browser.")], ids=["with a key", "without a key"])
+def test_the_page_says_who_reads_the_idea_even_when_its_last_script_is_late(key, told, monkeypatch):
+    """The server's answer used to be lost then, and the page never said that an idea goes to an AI service."""
+    for name, value in {"AI_API_KEY": key, "AI_BASE_URL": "http://127.0.0.1:1/v1", "AI_MODEL": "a-model"}.items():
+        monkeypatch.setenv(name, value)
+    found = browse(FLOWS.replace("STEPS", LATE))
+    assert "error" not in found, found["error"]
+    assert "may be sent to an AI service" in found["before"] and found["after"].startswith(told)
 
 
 @needs_browser
@@ -366,6 +441,22 @@ def test_it_fits_every_screen(size):
     found = off()["sizes"][size]
     assert max(found["empty"], found["asking"], found["open"]) <= 0 and found["questions"] > 5, found
     assert found["hidden"] == []
+
+@cache
+def touched():
+    found = browse(FLOWS.replace("STEPS", TOUCH).replace("SIZES", json.dumps(TOUCHED)))
+    assert "error" not in found, found["error"]
+    return found
+
+
+@needs_browser
+@pytest.mark.parametrize("size", TOUCHED)
+def test_every_control_is_big_enough_for_a_thumb(size):
+    found = touched()[size]
+    assert found["small"] == []
+    assert {"app", "idea", "pick", "own", "twist", "other", "SUMMARY", "team", "show", "copy", "have"} <= set(found["seen"])
+    assert found["sideways"] <= 0
+
 
 
 # How it is put together

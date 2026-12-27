@@ -52,7 +52,6 @@ async function askWho() {
 }
 const awake = askWho().then((by) => {
   live.by = by;
-  showWho();
   if (!by) loadFeatures().catch(() => {});
 });
 

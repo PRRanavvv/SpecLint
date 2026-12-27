@@ -527,13 +527,11 @@ themeToggle.addEventListener("click", () => {
 });
 nameToggle();
 
+// Until the server has answered, the page itself says that an idea may be sent.
 function showWho() {
-  $("who").textContent = live.by
-    ? `${live.by} reads your idea to write the questions, so leave out anything private.`
-    : live.by === null
-      ? "Your idea stays in this browser."
-      : "";
+  $("who").textContent = live.by ? `${live.by} reads your idea to write the questions, so leave out anything private.` : "Your idea stays in this browser.";
 }
+awake.then(showWho);
 
 $("try").innerHTML =
   "Or try one of these: " +
