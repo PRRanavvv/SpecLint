@@ -529,6 +529,7 @@ nameToggle();
 
 // Until the server has answered, the page itself says that an idea may be sent.
 function showWho() {
+  $("who").style.minHeight = `${$("who").getBoundingClientRect().height}px`; // the new line can be shorter, and what is below stays where it is
   $("who").textContent = live.by ? `${live.by} reads your idea to write the questions, so leave out anything private.` : "Your idea stays in this browser.";
 }
 awake.then(showWho);

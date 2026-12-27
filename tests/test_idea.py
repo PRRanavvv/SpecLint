@@ -17,7 +17,7 @@ from tests.test_in_browser import BROWSER, TOOL, browse
 HERE = Path(__file__).parent
 STATIC = HERE.parent / "frontend" / "static"
 PAGE = (STATIC / "idea.html").read_text(encoding="utf-8") if (STATIC / "idea.html").exists() else ""
-TOUCHED = ["360x740", "390x844", "768x1024"]
+TOUCHED = ["320x640", "360x740", "390x844", "768x1024"]
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 needs_browser = pytest.mark.skipif(not BROWSER, reason="needs Edge or Chrome")
 
@@ -245,17 +245,21 @@ LATE = """
   if (!whole.includes(last)) throw new Error("page.js is loaded in another way now");
   frame = document.createElement("iframe");
   frame.srcdoc = whole.replace(last, "");
+  frame.width = 360;
   document.body.append(frame);
   await new Promise((done) => (frame.onload = done));
   page = frame.contentDocument;
   await until(() => frame.contentWindow.eval("live.by !== undefined"), "the server's answer");
   await pause(50);
   out.before = $("#who").textContent;
+  const below = () => $("#out").getBoundingClientRect().top - $("#form").getBoundingClientRect().bottom;
+  out.moved = below();
   const script = Object.assign(page.createElement("script"), { src: "/static/idea/page.js" });
   page.head.append(script);
   await new Promise((done) => (script.onload = done));
   await pause(50);
   out.after = $("#who").textContent;
+  out.moved -= below();
 """
 
 # Every control on the page that is less than 44px high, on a screen that is touched. The browser here has a mouse, so
@@ -274,12 +278,17 @@ TOUCH = """
       found.seen.add(control.dataset.key?.replace(/-.*/, "") || control.id || control.className || control.tagName);
       if (height < 43.9) found.small.push(`${state}: ${control.dataset.key || control.id || control.outerHTML.slice(0, 60)} ${height}`);
     }
+    for (const button of $$(":is(.call, .ask, .card) button")) {
+      const card = button.closest(".call, .ask, .card");
+      const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+      if (button.checkVisibility() && button.getBoundingClientRect().right > edge + 0.5) found.outside.push(`${state}: ${button.textContent}`);
+    }
     found.sideways = Math.max(found.sideways, page.documentElement.scrollWidth - frame.contentWindow.innerWidth);
   };
   for (const size of SIZES) {
     await open(size);
     touch();
-    const found = { small: [], seen: new Set(), sideways: 0 };
+    const found = { small: [], outside: [], seen: new Set(), sideways: 0 };
     measure(found, "empty");
     await check("let someone unsend a message for everyone, even if they already saw it", "Team chat app");
     measure(found, "questions");
@@ -370,6 +379,7 @@ def test_the_page_says_who_reads_the_idea_even_when_its_last_script_is_late(key,
     found = browse(FLOWS.replace("STEPS", LATE))
     assert "error" not in found, found["error"]
     assert "may be sent to an AI service" in found["before"] and found["after"].startswith(told)
+    assert found["moved"] == 0  # a shorter line must not pull the page up under a thumb
 
 
 @needs_browser
@@ -455,7 +465,7 @@ def test_every_control_is_big_enough_for_a_thumb(size):
     found = touched()[size]
     assert found["small"] == []
     assert {"app", "idea", "pick", "own", "twist", "other", "SUMMARY", "team", "show", "copy", "have"} <= set(found["seen"])
-    assert found["sideways"] <= 0
+    assert found["sideways"] <= 0 and found["outside"] == []
 
 
 
