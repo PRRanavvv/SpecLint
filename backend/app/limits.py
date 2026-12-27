@@ -111,19 +111,19 @@ class Visits:
 
 
 class RateLimit:
-    """Analyzing has its own allowance, because it costs the most. The page and the health check are free."""
+    """Analyzing and live questions have their own allowances, because they cost the most. The page and the health check are free."""
 
-    def __init__(self, app: ASGIApp, visits: Visits, analyses: int, requests: int, on_render: bool) -> None:
+    def __init__(self, app: ASGIApp, visits: Visits, analyses: int, questions: int, requests: int, on_render: bool) -> None:
         self.app = app
         self.visits = visits
-        self.analyses = analyses
+        self.costly = {"/api/analyze": ("analyze", analyses), "/api/questions": ("questions", questions)}
         self.requests = requests
         self.on_render = on_render
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"] in {"/", "/api/health"} or scope["path"].startswith("/static/"):
             return await self.app(scope, receive, send)
-        kind, limit = ("analyze", self.analyses) if scope["path"] == "/api/analyze" else ("other", self.requests)
+        kind, limit = self.costly.get(scope["path"], ("other", self.requests))
         if wait := self.visits.wait_for(f"{kind} {visitor(scope, self.on_render)}", limit):
             answer = JSONResponse(
                 {"detail": f"Too many requests in one minute. Try again in {wait} second{'' if wait == 1 else 's'}.", "retry_after": wait},

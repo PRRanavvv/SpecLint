@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SpecLint: what does your idea involve?</title>
+    <meta name="description" content="Type a feature idea the way you'd tell a friend. SpecLint asks what you'd have to decide and shows how big it gets, so you can keep it, shrink it or drop it." />
+    <!-- scripts/set_addresses.py writes the public address here. LinkedIn needs the full one. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="/idea" />
+    <meta property="og:title" content="SpecLint: what does your idea involve?" />
+    <meta property="og:description" content="Type a feature idea the way you'd tell a friend. SpecLint asks what you'd have to decide and shows how big it gets, so you can keep it, shrink it or drop it." />
+    <meta property="og:image" content="/static/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Know what a feature involves before you build it. Beside the words, a matte block comes apart into seven pieces." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (() => {
+        let theme = null;
+        try {
+          theme = localStorage.getItem("speclint-stone-theme");
+        } catch {
+          // Storage is blocked, so follow the system.
+        }
+        if (theme !== "dark" && theme !== "light") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/static/fonts/Geologica-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/static/site.css" />
+    <link rel="stylesheet" href="/static/idea.css" />
+    <!-- One after the other: what it knows, how it reads an idea, how it asks, and the page. -->
+    <script src="/static/config.js" defer></script>
+    <script src="/static/idea/library.js" defer></script>
+    <script src="/static/idea/engine.js" defer></script>
+    <script src="/static/idea/sense.js" defer></script>
+    <script src="/static/idea/grammar.js" defer></script>
+    <script src="/static/idea/match.js" defer></script>
+    <script src="/static/idea/plan.js" defer></script>
+    <script src="/static/idea/twists.js" defer></script>
+    <script src="/static/idea/decide.js" defer></script>
+    <script src="/static/idea/ask.js" defer></script>
+    <script src="/static/idea/block.js" defer></script>
+    <script src="/static/idea/page.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#out">Skip to the questions</a>
+    <header class="top">
+      <div class="wrap">
+        <a class="mark" href="/"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 4.5A2.5 2.5 0 0 1 4.5 2H11v7H2zM12.3 2h3.2A2.5 2.5 0 0 1 18 4.5V13h-5.7zM2 10.3h9V18H4.5A2.5 2.5 0 0 1 2 15.5zM12.3 14.3H18v1.2a2.5 2.5 0 0 1-2.5 2.5h-3.2z" /></svg>SpecLint</a>
+        <nav aria-label="Main">
+          <a href="/#how">How it works</a>
+          <a href="/#graph">Why it matters</a>
+          <a href="/#limits">What it misses</a>
+          <a class="keep" href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
+        </nav>
+        <button id="themeToggle" class="theme" type="button">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="start">
+        <div>
+          <div class="hero">
+            <h1>What do you want to add?</h1>
+            <p>Type the idea the way you'd tell a friend. SpecLint finds what you'd have to decide, and shows how big it gets. It works for any app, and naming the kind gets you better questions.</p>
+          </div>
+          <form class="idea-box" id="form">
+            <label class="line"><span>What kind of app?</span><input id="app" maxlength="60" placeholder="Optional" autocomplete="off" aria-label="What kind of app is it for? You can leave this empty." /></label>
+            <textarea id="idea" maxlength="600" aria-label="Your idea" aria-describedby="who" placeholder="For example: cancel an order before a driver is assigned"></textarea>
+            <div class="idea-foot"><span class="try" id="try"></span><button class="btn">Check it</button></div>
+          </form>
+          <p class="who small" id="who"></p>
+          <noscript><p>SpecLint needs JavaScript to ask its questions.</p></noscript>
+          <div id="out" tabindex="-1"></div>
+        </div>
+        <aside class="side" aria-label="How big it is">
+          <canvas id="block" role="img" aria-label="A block with one piece for each thing to build. Pieces that still need a decision sit apart."></canvas>
+          <div id="size"></div>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="wrap">
+      <div class="foot">
+        <span>SpecLint is made by Pranav Rana, a final-year student.</span>
+        <a href="/app">Check a full written spec</a>
+        <a href="/#limits">Known limits</a>
+        <a href="https://github.com/PRRanavvv/SpecLint/blob/main/LICENSE">MIT license</a>
+      </div>
+    </footer>
+    <div class="toast" id="toast" role="status"></div>
+  </body>
+</html>

@@ -125,8 +125,10 @@ def test_the_links_go_where_they_say():
 def test_an_idea_never_goes_into_an_address():
     box = part(r"(<form.*?</form>)")
     assert "name=" not in box  # a form without JavaScript sends only what has a name
-    assert re.findall(r"location\.assign\((.*?)\)", SCRIPT) == ['"/app"']
-    assert not re.search(r"fetch\(|XMLHttpRequest|sendBeacon", SCRIPT)
+    assert re.findall(r"location\.assign\((.*?)\);", SCRIPT) == ["tool"] and 'const tool = idea.value.trim().length > 600 ? "/app" : "/idea";' in SCRIPT
+    # The one request wakes a sleeping server, and has nothing of the visitor's in it.
+    assert re.findall(r"fetch\((.*)\)\.catch", SCRIPT) == ["`${api}/api/health`"] and SCRIPT.count("fetch(") == 1
+    assert not re.search(r"XMLHttpRequest|sendBeacon", SCRIPT)
     assert re.findall(r"localStorage\.\w+\(.*\)", SCRIPT) == ['localStorage.setItem("speclint-stone-theme", root.dataset.theme)']  # only the theme is kept
 
 
@@ -161,6 +163,12 @@ def test_both_pages_are_served():
     with TestClient(app) as client:
         assert client.get("/").text == PAGE
         assert client.get("/app").text == (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_page_says_where_an_idea_can_go():
+    text = plain(PAGE)
+    assert "it may be sent to an AI service to write the questions" in text and "your idea isn't saved on our server" in text
+    assert "not AI" not in text  # the idea tool can use one
 
 
 def test_the_rejected_fonts_are_gone():

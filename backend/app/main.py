@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from itertools import chain
+import json
 import logging
 import os
 from pathlib import Path
@@ -9,17 +12,19 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParameter, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import questions
 from .analyzer import SpecInputError, analyze_spec
 from .examples import EXAMPLES
-from .limits import MAX_REQUEST_BYTES, RateLimit, RequestSizeLimit, Visits
+from .limits import MAX_REQUEST_BYTES, RateLimit, RequestSizeLimit, Visits, visitor
 from .models import (
     DecisionCreateRequest,
     DecisionRecord,
     DecisionStatus,
     ExampleSpec,
+    IdeaRequest,
     ReviewResolutionRequest,
     SpecAnalysisRequest,
     SpecAnalysisResponse,
@@ -54,8 +59,12 @@ app = FastAPI(
 
 WORKSPACE_HEADER = "X-SpecLint-Workspace"
 ANALYSES_A_MINUTE = 20  # for one visitor
+QUESTIONS_A_MINUTE = 8  # live questions, which cost money
+QUESTIONS_A_DAY = 60
 REQUESTS_A_MINUTE = 120  # everything else: saving, reopening and listing decisions
+ON_RENDER = bool(os.getenv("RENDER"))  # Render sets it on every service
 visits = Visits()
+budget = questions.Budget(each=QUESTIONS_A_DAY, all=questions.daily_limit())
 
 
 def parse_origins(value: str) -> list[str]:
@@ -78,8 +87,7 @@ def allow_origins(application: FastAPI, origins: list[str]) -> None:
 
 def protect(application: FastAPI, origins: list[str], analyses: int = ANALYSES_A_MINUTE, requests: int = REQUESTS_A_MINUTE) -> None:
     application.add_middleware(RequestSizeLimit, limit=MAX_REQUEST_BYTES)
-    # Render sets RENDER on every service.
-    application.add_middleware(RateLimit, visits=visits, analyses=analyses, requests=requests, on_render=bool(os.getenv("RENDER")))
+    application.add_middleware(RateLimit, visits=visits, analyses=analyses, questions=QUESTIONS_A_MINUTE, requests=requests, on_render=ON_RENDER)
     # Added last, so that every answer, errors included, can be read by the configured frontend.
     allow_origins(application, origins)
 
@@ -95,6 +103,19 @@ def conflicting_record(request: Request, error: Exception) -> JSONResponse:
 @app.exception_handler(sqlite3.Error)
 def storage_unavailable(request: Request, error: Exception) -> JSONResponse:
     return JSONResponse({"detail": "The decision log is unavailable right now."}, status_code=503)
+
+
+NO_QUESTIONS = {
+    "off": "Live questions are switched off.",
+    "limit": "Today's live questions are used up.",
+    "busy": "Too many live questions are being written right now.",
+    "failed": "The AI service gave no answer.",
+}
+
+
+@app.exception_handler(questions.Unavailable)
+def no_live_questions(request: Request, error: questions.Unavailable) -> JSONResponse:
+    return JSONResponse({"detail": NO_QUESTIONS[error.reason], "reason": error.reason}, status_code=error.status)
 
 
 WorkspaceKey = Annotated[str | None, Header(alias=WORKSPACE_HEADER, description="A random key made by the browser: 64 lowercase hex characters.")]
@@ -120,20 +141,34 @@ def own_config() -> Response:
     return Response('window.SPECLINT_CONFIG = {"apiBaseUrl": ""};\n', media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
+class FreshFiles(StaticFiles):
+    """Browsers may keep a file, but ask each time whether it is still the same. A short "not modified" answers that."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if STATIC_PATH.exists():
-    app.mount("/static", StaticFiles(directory=STATIC_PATH), name="static")
+    app.mount("/static", FreshFiles(directory=STATIC_PATH), name="static")
 
 
 def page(name: str) -> FileResponse:
     path = STATIC_PATH / name
     if not path.exists():
         raise HTTPException(status_code=404, detail="Frontend static files are missing.")
-    return FileResponse(path)
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/", include_in_schema=False)
 def landing() -> FileResponse:
     return page("landing.html")
+
+
+@app.get("/idea", include_in_schema=False)
+def idea_tool() -> FileResponse:
+    return page("idea.html")
 
 
 @app.get("/app", include_in_schema=False)
@@ -142,8 +177,29 @@ def tool() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "app": "SpecLint"}
+def health() -> dict[str, str | None]:
+    """Also says who writes live questions, or null when nobody does."""
+    service = questions.service()
+    return {"status": "ok", "app": "SpecLint", "ai": service.name if service else None}
+
+
+@app.post("/api/questions")
+def live_questions(idea: IdeaRequest, request: Request) -> StreamingResponse:
+    """The decisions behind an idea, one JSON object per line, each sent as soon as it is written."""
+    service = questions.service()
+    if not service:
+        raise questions.Unavailable("off", 503)
+    if not budget.take(visitor(request.scope, ON_RENDER)):
+        raise questions.Unavailable("limit", 429)
+    coming = questions.ask(service, idea.idea, idea.app, idea.kind, idea.notes)
+    first = next(coming)  # a failure is still an ordinary error here
+
+    def written() -> Iterator[str]:
+        for line in chain([first], coming):
+            yield json.dumps(line, ensure_ascii=False) + "\n"
+
+    # Without these a proxy may keep the lines until the last one is there.
+    return StreamingResponse(written(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/examples", response_model=list[ExampleSpec])

@@ -14,3 +14,7 @@ services:
       # The page this service serves itself always works.
       - key: SPECLINT_ALLOWED_ORIGINS
         sync: false
+      # Live questions. One key switches them on, and without it the page asks its own ready-made ones.
+      # For DeepSeek, use DEEPSEEK_API_KEY instead. The key itself never goes in this file.
+      - key: OPENAI_API_KEY
+        sync: false
