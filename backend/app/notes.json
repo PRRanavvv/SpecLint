@@ -1,0 +1,1079 @@
+{
+ "parts": [
+  "refund",
+  "credit",
+  "alerts",
+  "admin",
+  "approve",
+  "photos",
+  "money",
+  "history",
+  "waitlist",
+  "chat",
+  "report",
+  "place",
+  "update",
+  "code",
+  "bin",
+  "members",
+  "search",
+  "checkin",
+  "calendar",
+  "receipt",
+  "hide",
+  "records",
+  "status",
+  "reminder",
+  "rating",
+  "poll",
+  "invites",
+  "login"
+ ],
+ "situations": {
+  "offline": {
+   "name": "Works with no signal",
+   "questions": {
+    "clockruns": "Does the clock keep running while they're offline?",
+    "onpurpose": "How do we tell a real drop from someone switching it off?",
+    "notback": "What if the internet isn't back before it closes?",
+    "delete": "What if one person deletes something while another is changing it?",
+    "again": "What if one ticks it off and another adds it again?",
+    "clash": "When two changes clash, are people told?",
+    "days": "What if a phone stays offline for days?",
+    "pending": "How do they know it hasn't been sent yet?",
+    "clock": "Whose time counts, the phone's or ours?",
+    "lost": "What if the phone dies before it's sent?",
+    "cannot": "What can't be done offline?",
+    "stale": "How do they know that what they see is old?",
+    "onphone": "What private things stay on the phone?"
+   }
+  },
+  "seen": {
+   "name": "Others already saw it",
+   "questions": {
+    "offline": "What about phones that were off or had no signal?",
+    "replies": "What happens to replies, quotes and forwards of it?",
+    "trace": "What do the others see where it was?",
+    "alert": "Does the alert on their lock screen go away too?",
+    "until": "How long after can they still do this?",
+    "record": "Does anyone keep a record of what it said?",
+    "saved": "What about screenshots and saved copies?"
+   }
+  },
+  "midway": {
+   "name": "Someone starts or stops in the middle",
+   "questions": {
+    "part": "How is part of a month counted?",
+    "late": "What about a bill that comes after they've left?",
+    "round": "Who pays the rupee that doesn't divide?",
+    "who": "Who can say someone has left, and from which day?",
+    "settled": "Do amounts that were already paid change?",
+    "deposit": "What about a deposit or an advance they gave?",
+    "sofar": "What counts from the part they missed?",
+    "past": "Can someone who joins late see what came before?"
+   }
+  },
+  "restart": {
+   "name": "Stops for a while, then starts again",
+   "questions": {
+    "bill": "When is the next bill after it starts again?",
+    "fails": "What if the payment fails when it starts again?",
+    "works": "What still works while it's paused?",
+    "long": "How long can a pause last, and how often?",
+    "start": "How does it start again?",
+    "price": "Do they get the old price when they come back?",
+    "team": "Does the whole team pause, or one person?",
+    "packed": "What about something that's already packed or on its way?",
+    "others": "What happens to people who depend on it?"
+   }
+  },
+  "sos": {
+   "name": "Someone needs help quickly",
+   "questions": {
+    "carries": "What actually carries it when there's no network?",
+    "nobody": "What if nobody answers?",
+    "mistake": "How do they call it off if it was a mistake?",
+    "signal": "What if there's no signal, or 2% battery?",
+    "who": "Who is told first?",
+    "shows": "What do helpers see, and for how long?",
+    "false": "What about people who press it for fun?",
+    "promise": "What do we tell them it can't do?",
+    "received": "How do they know that someone got it?",
+    "whichplace": "Which place is sent if the last one is old?"
+   }
+  },
+  "held": {
+   "name": "Money waits until something happens",
+   "questions": {
+    "where": "Where is the money while it waits?",
+    "done": "Who says it's done?",
+    "argue": "What if one says it's done and the other says it isn't?",
+    "silent": "What if nobody says anything?",
+    "halfway": "What if it's called off halfway?",
+    "short": "What if it costs more or less than what was put in?"
+   }
+  },
+  "quiet": {
+   "name": "The other person shouldn't know",
+   "questions": {
+    "other": "What does the other person see?",
+    "clue": "What could give it away?",
+    "both": "What about places where both of them are?",
+    "urgent": "Could it hide something urgent?",
+    "after": "What shows up when it's turned off?",
+    "harm": "Could someone use it to hide something harmful?",
+    "running": "What about something that's still going on between them?",
+    "oldthings": "What happens to old messages, comments and tags?",
+    "another": "What stops them coming in another way?"
+   }
+  },
+  "anon": {
+   "name": "Nobody knows who it was",
+   "questions": {
+    "really": "Does anyone know who it really was?",
+    "guess": "What if the details give them away?",
+    "hurt": "What if it's used to hurt someone?",
+    "reply": "How can they be answered without being found out?",
+    "many": "What stops one person doing it ten times?",
+    "block": "How do you block someone who has no name?"
+   }
+  },
+  "mutual": {
+   "name": "Both sides have to do their part",
+   "questions": {
+    "one": "What if only one of them does it?",
+    "knows": "Does the first one know the other hasn't?",
+    "differ": "What if they say different things?",
+    "back": "Can one of them change their mind after?",
+    "gone": "What if one of them isn't there any more?"
+   }
+  },
+  "behalf": {
+   "name": "Someone does it for another person",
+   "questions": {
+    "change": "Who can change or cancel it when they don't agree?",
+    "agree": "How do we know the other person agreed?",
+    "name": "Whose name does it show?",
+    "told": "Which of them gets the messages?",
+    "cannot": "What can't be done for someone else?",
+    "wrong": "Who's responsible when it goes wrong?",
+    "end": "How does the other person end it?",
+    "sees": "What can the one who did it see afterwards?"
+   }
+  },
+  "child": {
+   "name": "A child or a parent is involved",
+   "questions": {
+    "saysyes": "How does the person say yes before it starts?",
+    "real": "How do we know it's really the parent?",
+    "sees": "What does the parent see, and does the child know?",
+    "noanswer": "What if the parent doesn't answer?",
+    "urgent": "What if the child needs it right now?",
+    "two": "What if two parents want different things?",
+    "grown": "When does it stop?",
+    "wins": "Whose word counts when they don't agree?",
+    "starts": "When does the extra time start?",
+    "asks": "How often can they ask?"
+   }
+  },
+  "newphone": {
+   "name": "A new phone, number or lost access",
+   "questions": {
+    "nocode": "What if the code never comes?",
+    "prove": "How do they prove it's them without the old phone?",
+    "old": "What happens on the old phone?",
+    "someone": "What if the old number belongs to someone else now?",
+    "comes": "What comes along, and what doesn't?",
+    "half": "What if it stops halfway?",
+    "both": "Can both phones be used for a while?",
+    "enough": "What needs more than the code?"
+   }
+  },
+  "turns": {
+   "name": "People take turns",
+   "questions": {
+    "away": "What if it's their turn and they're away?",
+    "skipped": "What if they just don't do it?",
+    "says": "Who says it was done?",
+    "new": "Where does someone new go in the order?",
+    "equal": "Do all turns count the same?",
+    "start": "Who starts, and who can change the order?"
+   }
+  },
+  "vote": {
+   "name": "A group decides",
+   "questions": {
+    "tie": "What if it's a tie?",
+    "enough": "How many have to vote before it counts?",
+    "ends": "When does it close?",
+    "change": "Can they change their vote?",
+    "see": "Can people see who voted for what while it's open?",
+    "after": "What if the winner turns out not to be possible?",
+    "who": "Who gets a vote?",
+    "secret": "Can anyone find out who voted for what, even you?",
+    "withdraws": "What if a choice is taken away while people are voting?"
+   }
+  },
+  "queue": {
+   "name": "People wait in a line",
+   "questions": {
+    "absent": "What if their number comes and they aren't there?",
+    "wrong": "What if the waiting time is wrong?",
+    "walkin": "What about people who walk in without the app?",
+    "ahead": "Who can go ahead of the others?",
+    "next": "Who presses \"next\"?",
+    "hold": "What stops people taking a number just in case?",
+    "tell": "When are they told to come?"
+   }
+  },
+  "reply": {
+   "name": "Someone has to answer in time",
+   "questions": {
+    "none": "What happens if nobody answers at all?",
+    "just": "What if they answer just after the time is up?",
+    "night": "Does the time run at night and on holidays?",
+    "order": "Who is asked next, and in what order?",
+    "often": "What if someone never answers?"
+   }
+  },
+  "approval": {
+   "name": "Someone has to say yes first",
+   "questions": {
+    "silent": "What if they never answer?",
+    "away": "Who says yes when they're away?",
+    "edit": "What if it's changed after the yes?",
+    "back": "Can a yes be taken back?",
+    "why": "Do they have to say why it's a no?",
+    "two": "What if one says yes and the other says no?",
+    "good": "How long is a yes good for?",
+    "cannotload": "What if the list can't be opened at that moment?"
+   }
+  },
+  "guess": {
+   "name": "The app works it out by itself",
+   "questions": {
+    "wrong": "What happens when it gets it wrong?",
+    "unsure": "What does it do when it isn't sure?",
+    "act": "Does it act by itself, or ask first?",
+    "worse": "Which mistake is worse, a miss or a false alarm?",
+    "first": "What does it do on the first day?",
+    "data": "What does it need to know about them?",
+    "why": "Do they see why it said that?",
+    "check": "Who has to look at it before it's used?",
+    "twonames": "What if the same thing shows up under two names?",
+    "inside": "How does it know it's really in the right place?"
+   }
+  },
+  "proof": {
+   "name": "We have to trust what they say",
+   "questions": {
+    "phonehere": "What if the phone is there and the person isn't?",
+    "until": "How long is it good for?",
+    "nocan": "What if their phone is dead or has no camera or signal?",
+    "borrow": "What stops someone using an old photo, code or a friend's phone?",
+    "honest": "What if it says no to someone honest?",
+    "near": "How close counts as being there?",
+    "checks": "Who checks it, and how fast?",
+    "keep": "How long do we keep the photo or ID?",
+    "caught": "What happens to someone who's caught?",
+    "latecount": "What about someone who does it 20 minutes late?"
+   }
+  },
+  "scarce": {
+   "name": "There aren't enough for everyone",
+   "questions": {
+    "money": "Do they have to pay something to hold it?",
+    "auto": "Is the next person added straight away, or asked first?",
+    "same": "Two people take the last one in the same second. Who gets it?",
+    "hold": "How long is it kept for them while they decide or pay?",
+    "noshow": "What if they take it and don't use it?",
+    "many": "How many can one person take?",
+    "next": "When one comes free, who gets it?",
+    "fair": "Is it fair to someone with slow internet?",
+    "close": "How close to the start can a place still be given?",
+    "three": "What if three friends are next, and there's one place?",
+    "others": "What do others see while it's held?",
+    "rules": "Is the app allowed to do this for them?",
+    "twice": "What if money goes out but nothing was booked?"
+   }
+  },
+  "together": {
+   "name": "Several people change the same thing",
+   "questions": {
+    "same": "Two people change the same thing at once. Whose stays?",
+    "remove": "Who can remove what someone else added?",
+    "undo": "Can it be brought back?",
+    "closed": "Who decides when it's final?",
+    "leaves": "What happens to someone's things when they leave?",
+    "twice": "What if two people do it at the same moment without knowing?",
+    "notmarked": "What shows when nobody has marked it?",
+    "window": "When does the next one start?"
+   }
+  },
+  "leaves": {
+   "name": "Someone leaves or isn't there any more",
+   "questions": {
+    "theirs": "What happens to what they added?",
+    "owes": "What if they still owe something?",
+    "boss": "What if the one who leaves was in charge?",
+    "sees": "What can they still see after they go?",
+    "return": "Can they come back, and do they get it all back?",
+    "told": "Are the others told?",
+    "place": "Who fills their place?"
+   }
+  },
+  "devices": {
+   "name": "Used on more than one device",
+   "questions": {
+    "counted": "How do we know it isn't counted twice?",
+    "newest": "Which one is right when they show different things?",
+    "ring": "Do all of them ring?",
+    "many": "How many can be signed in?",
+    "lost": "How do they sign out one they don't have any more?",
+    "same": "What if both are used in the same minute?"
+   }
+  },
+  "closed": {
+   "name": "Has to work while the app is closed",
+   "questions": {
+    "killed": "What if the phone closes the app to save battery?",
+    "know": "How do they know it's still on?",
+    "gap": "What shows for the time it missed?",
+    "ends": "When does it stop by itself?",
+    "battery": "How much battery is that worth?"
+   }
+  },
+  "outsider": {
+   "name": "Some people don't have the app",
+   "questions": {
+    "cando": "What can they do without an account?",
+    "forward": "What if the link is passed on to someone else?",
+    "ends": "When does the link stop working?",
+    "who": "How do we know who they are?",
+    "later": "If they sign up later, does it become theirs?",
+    "spam": "How often can someone who never joined be messaged?",
+    "claims": "What if they never open it?"
+   }
+  },
+  "changed": {
+   "name": "It changes after people relied on it",
+   "questions": {
+    "note": "Which changes need a note that everyone sees?",
+    "told": "Who has to be told that it changed?",
+    "old": "Can people still see what it was before?",
+    "again": "Does anyone have to agree again?",
+    "acted": "What if someone already acted on the old one?",
+    "until": "Until when can it still be changed?",
+    "diff": "What if the new one costs more or less?",
+    "many": "How many times can it be changed?",
+    "links": "What about alerts and shared links with the old one?"
+   }
+  },
+  "past": {
+   "name": "About something that already happened",
+   "questions": {
+    "far": "How far back can they go?",
+    "mark": "Does it show that it was added later?",
+    "totals": "What happens to totals people have already seen?",
+    "agree": "Who has to agree to it?",
+    "proof": "What do they have to show?",
+    "often": "What stops it becoming a habit?"
+   }
+  },
+  "undo": {
+   "name": "Undoing something that had effects",
+   "questions": {
+    "after": "Is everything that came after it worked out again?",
+    "agree": "Does the other side have to agree?",
+    "else": "What else changed because of it?",
+    "moved": "What if the other person has already used it?",
+    "until": "How long can they still do it?",
+    "who": "Who can do it?",
+    "sure": "How do we stop it happening in the first place?",
+    "told": "Is the other side told?",
+    "times": "How often can they ask?"
+   }
+  },
+  "repeats": {
+   "name": "Happens again by itself",
+   "questions": {
+    "one": "If they move one, do all the coming ones move too?",
+    "some": "What if some of the dates are already taken?",
+    "changed": "What if something has changed since last time?",
+    "fails": "What if it doesn't work one time?",
+    "before": "Are they told before it happens?",
+    "byhand": "What if they already did it by hand?",
+    "stop": "How do they stop it, and what about one that's on its way?",
+    "dates": "What about the 31st, holidays and exam weeks?",
+    "payeach": "Is it paid each time or all at once?"
+   }
+  },
+  "expires": {
+   "name": "Only for a limited time",
+   "questions": {
+    "middle": "What if they're in the middle of it when time runs out?",
+    "clock": "Whose clock decides?",
+    "after": "What do they see when it's over?",
+    "more": "Can anyone give more time?",
+    "warn": "Are they warned before it ends?",
+    "kept": "What can people still keep after it's gone?",
+    "ourcopy": "Do we still have it after that?"
+   }
+  },
+  "limit": {
+   "name": "There's a limit for each person",
+   "questions": {
+    "reset": "When does the count start again?",
+    "cancelled": "Does one that was cancelled still count?",
+    "middle": "What if they reach it in the middle of something?",
+    "person": "Is it per person, per phone or per room?",
+    "around": "What stops them using a friend's account?",
+    "more": "Who can allow one more?",
+    "shows": "Do they see how much is left before they reach it?"
+   }
+  },
+  "reward": {
+   "name": "People get something for it",
+   "questions": {
+    "earns": "What does the new person have to do before anyone gets it?",
+    "protect": "Do they say it before, or can they claim it after?",
+    "cheat": "How would someone cheat, and who'd notice?",
+    "undone": "If it's cancelled later, is the reward taken back?",
+    "day": "When does a day end?",
+    "breaks": "What if they miss it for a good reason?",
+    "same": "What if the same people always win?",
+    "tie": "What if two people have the same score?",
+    "ends": "Do they run out, and what are they worth?",
+    "pays": "Who pays for the reward?",
+    "holds": "Does a protected day count, or is it only skipped?",
+    "cap": "What's the most one person can get, and in all?"
+   }
+  },
+  "personal": {
+   "name": "It shows something personal",
+   "questions": {
+    "agreed": "Did the person it's about agree to it?",
+    "who": "Who exactly can see it?",
+    "odd": "What do others see when it's turned off?",
+    "exact": "How exact is it?",
+    "ways": "If I can see yours, can you see mine?",
+    "misuse": "How could an angry ex use this?",
+    "long": "How long is it kept?",
+    "lock": "What does the alert on the lock screen say?",
+    "stop": "Can they stop it without the other person noticing?",
+    "part": "Which parts are shared, and which never?"
+   }
+  },
+  "strangers": {
+   "name": "People who don't know each other",
+   "questions": {
+    "real": "How do they know the other person is real?",
+    "before": "What do they see about each other before they say yes?",
+    "contact": "When do phone numbers or places show?",
+    "noshow": "What if one of them doesn't turn up?",
+    "different": "What if it isn't what was promised?",
+    "unsafe": "What if someone feels unsafe?"
+   }
+  },
+  "handover": {
+   "name": "Something real changes hands",
+   "questions": {
+    "right": "How do we know the right person took it?",
+    "damage": "What if it's damaged or something is missing?",
+    "between": "Who's responsible while it's in between?",
+    "nobody": "What if nobody comes for it?",
+    "late": "What if it comes back late, or never?"
+   }
+  },
+  "bulk": {
+   "name": "Goes to many people at once",
+   "questions": {
+    "allowed": "Who's allowed to send to everyone?",
+    "mistake": "What if it's sent by mistake?",
+    "reached": "How do we know who got it?",
+    "half": "What if it reaches only half of them?",
+    "rush": "What if they all open it in the same minute?",
+    "often": "How many before people mute it?",
+    "replies": "Where do the replies go?"
+   }
+  },
+  "punish": {
+   "name": "Someone gets punished for something",
+   "questions": {
+    "gang": "What if people report someone just to get rid of them?",
+    "told": "Are they told what they did?",
+    "appeal": "How can they say it was a mistake?",
+    "long": "How long does it last?",
+    "back": "What stops them coming back with a new account?",
+    "money": "What happens to money or work they had here?"
+   }
+  },
+  "merge": {
+   "name": "Two of the same become one",
+   "questions": {
+    "same": "How do we know they're the same?",
+    "wins": "When the two disagree, which one is right?",
+    "undo": "Can it be undone?",
+    "others": "What do other people see?",
+    "lost": "What doesn't come along?",
+    "half": "What if it stops halfway?"
+   }
+  },
+  "remind": {
+   "name": "Reminds people until they act",
+   "questions": {
+    "done": "How does it know that it's done?",
+    "night": "What about at night, or in class?",
+    "ignored": "What if they ignore it?",
+    "moved": "What if the thing was moved or cancelled?",
+    "early": "How early does it come?",
+    "many": "What if five come at the same time?"
+   }
+  },
+  "price": {
+   "name": "The price can change",
+   "questions": {
+    "down": "Does it go down again, and what about those who paid more?",
+    "moment": "Which price counts, the one they saw or the one when they pay?",
+    "stack": "Can two offers be used together?",
+    "returned": "If it's returned, what happens to the offer?",
+    "who": "Who pays for the difference?",
+    "abuse": "What stops one person using it again and again?",
+    "last": "What if someone changes the price or bids in the last second?",
+    "stops": "What's the highest it can go?",
+    "push": "What stops one person pushing it?"
+   }
+  },
+  "moneyback": {
+   "name": "Money goes back",
+   "questions": {
+    "used": "After which point is something already used up?",
+    "loss": "Who takes the loss after that?",
+    "much": "How much comes back, and what decides it?",
+    "fault": "Does it matter whose fault it was?",
+    "way": "Where does it go?",
+    "some": "What if they only want part of it back?",
+    "long": "How long does it take, and what do they see until then?",
+    "twice": "What stops the same thing being paid back twice?",
+    "habit": "What about people who use it and always cancel after?",
+    "coupon": "What comes back if part was paid with points or a coupon?"
+   }
+  },
+  "splitcost": {
+   "name": "A cost is shared",
+   "questions": {
+    "different": "What if people use different amounts of it?",
+    "whopays": "Who pays first, and how do they get it back?",
+    "unequal": "Is it always split equally?",
+    "round": "Who pays the rupee that doesn't divide?",
+    "unpaid": "What if someone doesn't pay?",
+    "backout": "What if someone drops out after it's split?",
+    "dispute": "What if someone says their share is wrong?"
+   }
+  },
+  "charge": {
+   "name": "One person is in charge",
+   "questions": {
+    "gone": "What if that person isn't there?",
+    "pass": "How is it handed to someone else?",
+    "misuse": "What stops them using it unfairly?",
+    "more": "Can there be more than one?"
+   }
+  },
+  "rating": {
+   "name": "People judge each other's work",
+   "questions": {
+    "who": "Who's allowed to, only people who really used it?",
+    "few": "What shows when there are only two?",
+    "revenge": "What stops people paying back a bad one with a bad one?",
+    "change": "Can they change it later?",
+    "answer": "Can the other side answer?",
+    "fair": "What if it's about something they couldn't change?",
+    "does": "What does a low one really do?",
+    "countsas": "Can they rate something that was cancelled?"
+   }
+  },
+  "others_work": {
+   "name": "It's someone else's work",
+   "questions": {
+    "whose": "Whose work is it, and did they agree?",
+    "down": "What if the owner wants it taken down?",
+    "passon": "What stops one buyer passing it on?",
+    "peek": "What do they see before they pay?",
+    "bad": "What if it's wrong or useless?",
+    "share": "How is the money divided, and when is it paid out?"
+   }
+  },
+  "number": {
+   "name": "People will rely on a number",
+   "questions": {
+    "from": "Where does the number come from?",
+    "wrong": "What happens when it's wrong?",
+    "old": "How old can it be?",
+    "exact": "Is it a number, or just low and high?",
+    "counted": "What exactly is counted?",
+    "two": "Which one counts when two say different things?",
+    "nobody": "What shows when nobody has said anything?"
+   }
+  },
+  "health": {
+   "name": "Someone's health depends on it",
+   "questions": {
+    "missed": "What does it say if they missed one, or aren't sure they did?",
+    "enters": "Who enters the details, and who checks them?",
+    "told": "Who else is told, and did they agree?",
+    "trust": "What if they follow it and it's wrong?",
+    "keep": "Where is it kept, and who can open it?",
+    "fails": "What if the reminder or the app fails that day?"
+   }
+  },
+  "instead": {
+   "name": "Something else comes instead",
+   "questions": {
+    "who": "Who picks what comes instead?",
+    "more": "What if it costs more, or less?",
+    "silent": "What if they don't answer in time?",
+    "never": "What must never be replaced?",
+    "refuse": "Can they still say no when it arrives?"
+   }
+  },
+  "day": {
+   "name": "Depends on when a day starts",
+   "questions": {
+    "ends": "When does a day end?",
+    "travel": "What if they're in another country?",
+    "shown": "Which time do others see?",
+    "late": "What if it reaches us after the day is over?"
+   }
+  },
+  "passon": {
+   "name": "It goes to someone else",
+   "questions": {
+    "oldone": "How does the old one stop working once it's passed on?",
+    "claim": "What if the other person never takes it?",
+    "wrong": "What if it goes to the wrong person?",
+    "price": "Can they ask for more than they paid?",
+    "same": "Does it stay exactly the same for the new person?",
+    "off": "If the whole thing is called off, who gets the money?",
+    "undo": "Can it be taken back after that?"
+   }
+  },
+  "access": {
+   "name": "Someone gets in, but only for a while",
+   "questions": {
+    "late": "What if they're a bit late, or need to come back in?",
+    "passed": "What stops them giving it to someone else?",
+    "now": "How quickly does it stop when you take it back?",
+    "copies": "What can they keep after it ends?",
+    "later": "Do they see changes made after it was shared?",
+    "used": "Is it good for one time, one day or every time?",
+    "told": "Do they know that each use is recorded?"
+   }
+  },
+  "family": {
+   "name": "Several people use one account",
+   "questions": {
+    "boss": "Who can add or remove people and see what's paid?",
+    "private": "What can they not see of each other?",
+    "once": "What if they all use it at the same time?",
+    "leaves": "What can someone take along when they leave?",
+    "real": "How do we know they're really one family?",
+    "pays": "What happens to the others when the one who pays stops?"
+   }
+  },
+  "machine": {
+   "name": "A machine has to obey",
+   "questions": {
+    "paid": "What if they paid and nothing came?",
+    "athome": "What if someone else is still there?",
+    "really": "How do they know it really happened?",
+    "late": "What if there's no power or signal when they press it?",
+    "silent": "What does it mean when the machine says nothing?",
+    "hand": "What if someone uses it by hand at the same time?",
+    "stops": "What makes it stop by itself?",
+    "short": "How long must something be wrong before anyone is told?",
+    "free": "What if it's still busy or broken when it's their turn?"
+   }
+  },
+  "goal": {
+   "name": "It only happens if enough people join",
+   "questions": {
+    "when": "Is the money taken straight away, or only when it's certain?",
+    "almost": "What if it's one short at the end?",
+    "dropout": "What if someone drops out after it's certain?",
+    "fees": "Who pays the fee for giving money back?",
+    "bounce": "What if the money can't be given back?",
+    "over": "What if more join than needed?"
+   }
+  },
+  "owed": {
+   "name": "Someone pays later, on trust",
+   "questions": {
+    "most": "How much can someone owe before it stops?",
+    "entry": "How do both agree on each entry?",
+    "part": "What about cash, or paying only a part?",
+    "gone": "What if they leave, or change their number, and still owe?",
+    "remind": "Who asks for the money?",
+    "late": "What happens when it's late?"
+   }
+  },
+  "later": {
+   "name": "Set now, happens later",
+   "questions": {
+    "changed": "What if something has changed by then?",
+    "fails": "Who finds out if it doesn't work?",
+    "back": "Until when can it be stopped?",
+    "owner": "What if the person who set it isn't there any more?",
+    "off": "What if the phone or server is off at that moment?",
+    "undo": "What if it goes wrong, does it go back by itself?"
+   }
+  },
+  "onesided": {
+   "name": "One side keeps the record",
+   "questions": {
+    "see": "How does the other person see it and say it's wrong?",
+    "nophone": "What about someone without a smartphone?",
+    "half": "How is something in between counted?",
+    "locked": "When can it no longer be changed?",
+    "measure": "How is it measured, and whose reading counts?",
+    "fix": "Who can correct a mistake, and does it show?",
+    "short": "Who's paid first if there isn't enough?"
+   }
+  },
+  "silence": {
+   "name": "No answer can mean two things",
+   "questions": {
+    "means": "Does no answer mean it didn't happen, or that nobody pressed the button?",
+    "wait": "How long before someone else is told?",
+    "off": "What if their phone is off?",
+    "proof": "What proves that it was really done?",
+    "next": "Who's told if the first person doesn't react?"
+   }
+  },
+  "responders": {
+   "name": "One need, and many who could answer",
+   "questions": {
+    "toomany": "What if more people say yes than are needed?",
+    "quiet": "What if someone says yes and then goes quiet?",
+    "real": "How do we know the need is real?",
+    "fit": "Who shouldn't be asked at all?",
+    "far": "How far away is still useful, and does it grow?",
+    "sees": "What do they see about the person who needs it?"
+   }
+  },
+  "truth": {
+   "name": "People disagree about what's right",
+   "questions": {
+    "differ": "What shows when two people say different things?",
+    "decides": "Who has the last word?",
+    "double": "What if the same one is added twice?",
+    "before": "Can they see what it was before?",
+    "living": "What about details someone wants kept out?"
+   }
+  },
+  "instep": {
+   "name": "Many phones have to be in step",
+   "questions": {
+    "delay": "What if one phone is slower or uses Bluetooth?",
+    "drops": "What if someone drops out for a minute?",
+    "controls": "Who can stop it, skip or change it?",
+    "late": "What about someone who joins late?",
+    "leader": "What if the one who started it leaves?",
+    "nonet": "Does it work without internet, phone to phone?"
+   }
+  },
+  "noshow": {
+   "name": "Someone doesn't turn up",
+   "questions": {
+    "counts": "What counts as having come?",
+    "starts": "When does the time start?",
+    "just": "What if they walk in just after it was given away?",
+    "next": "How long does the next person get to say yes?",
+    "again": "What if the same person does it every week?",
+    "reason": "What if they had a good reason?"
+   }
+  },
+  "cutoff": {
+   "name": "Someone has already started preparing",
+   "questions": {
+    "hours": "How long before does it have to be said?",
+    "full": "Does all of the money come back, or only a part?",
+    "still": "What if they said no and turn up anyway?",
+    "many": "How often can they do that?",
+    "silent": "How is someone counted who never answered?",
+    "change": "What if it changes after the last moment?"
+   }
+  },
+  "aboutme": {
+   "name": "You're in other people's things",
+   "questions": {
+    "others": "What happens to things other people still use?",
+    "agree": "Can they do it alone, or does someone have to agree?",
+    "wait": "Is there time to change their mind?",
+    "keep": "What has to be kept anyway, and are they told?",
+    "copies": "What about copies people already saved?",
+    "real": "How do we know it's really them asking?",
+    "open": "What if they still have money, orders or a group they run?"
+   }
+  },
+  "contacts": {
+   "name": "It uses details of people who never joined",
+   "questions": {
+    "leave": "Does the list leave the phone, and is it kept?",
+    "never": "What happens to people who aren't here?",
+    "found": "How can someone not be found this way?",
+    "told": "Is the other person told?",
+    "no": "What if they say no to sharing it?"
+   }
+  },
+  "languages": {
+   "name": "The same thing in several versions",
+   "questions": {
+    "checks": "Who checks that it still means the same?",
+    "wrong": "What if only one version is wrong?",
+    "original": "Can they see the original next to it?",
+    "typed": "What if people write their answer in another language or a mix?",
+    "changes": "When the original changes, what happens to the others?"
+   }
+  },
+  "bid": {
+   "name": "People bid against each other",
+   "questions": {
+    "last": "What if someone bids in the last second?",
+    "same": "What if two equal bids arrive together?",
+    "pays": "What if the winner doesn't pay?",
+    "fake": "What stops the seller's friends from pushing it up?",
+    "back": "Can a bid be taken back?",
+    "low": "What if nobody bids enough?"
+   }
+  },
+  "twicesent": {
+   "name": "It may be sent twice",
+   "questions": {
+    "same": "How do we know the second one wasn't meant?",
+    "waiting": "What do they see while it's still going through?",
+    "unknown": "What if the money is gone, but we never heard back?",
+    "already": "What if both went through before anyone noticed?",
+    "otherphone": "What if it's done from two phones or by two people?"
+   }
+  },
+  "rates": {
+   "name": "A rate that keeps moving",
+   "questions": {
+    "moment": "The rate of which moment counts?",
+    "from": "Where does it come from, and what if that stops?",
+    "old": "How do people see that it's old?",
+    "acted": "What if someone acted on it and it was wrong?",
+    "units": "What if the numbers come in different units?",
+    "round": "How is it rounded, and who gets the difference?"
+   }
+  },
+  "newrules": {
+   "name": "New rules for people who already joined",
+   "questions": {
+    "who": "Who counts as an old one?",
+    "long": "How long do the old rules last for them?",
+    "back": "What if they stop and come back, or change something?",
+    "made": "What happens to things that already exist?",
+    "day": "Which moment decides, for something that started before and ends after?",
+    "tell": "When and how are they told?"
+   }
+  },
+  "runsout": {
+   "name": "It runs out while it's being used",
+   "questions": {
+    "warn": "When are they warned?",
+    "middle": "Does it stop at once, or can they finish?",
+    "more": "Can they add more without stopping?",
+    "part": "How is a part counted?",
+    "other": "What about the person on the other side?",
+    "broke": "What if it stopped because of the network, not the money?"
+   }
+  },
+  "allowed": {
+   "name": "Only some people are allowed",
+   "questions": {
+    "know": "How do we know that someone is allowed?",
+    "wrongno": "What if it keeps out someone who should be allowed?",
+    "lie": "What happens when someone lies to get in?",
+    "later": "What if it's no longer true for someone?",
+    "see": "What do people see who aren't allowed?",
+    "missing": "What if we don't have the information to decide?"
+   }
+  },
+  "overstay": {
+   "name": "Someone stays longer than agreed",
+   "questions": {
+    "still": "What if they're still there when the time is over?",
+    "next": "What does the next person get?",
+    "early": "What if they leave early?",
+    "owner": "What if the owner needs it back suddenly?",
+    "damage": "What if something is broken afterwards?",
+    "really": "Who says when they came and when they left?"
+   }
+  },
+  "sources": {
+   "name": "One number from several places",
+   "questions": {
+    "twice": "How do we know it isn't the same thing counted twice?",
+    "differ": "Which one is right when they don't agree?",
+    "units": "What if they use different units or times?",
+    "gap": "What shows when one of them stops sending?",
+    "remove": "What happens to the old numbers when one is taken away?"
+   }
+  },
+  "rename": {
+   "name": "A name or link that others already use",
+   "questions": {
+    "old": "What happens to links and mentions with the old one?",
+    "taken": "Can someone else take the old one?",
+    "often": "How often can it be changed?",
+    "before": "Do others see what it was before?",
+    "like": "What if it looks like somebody else's?",
+    "newest": "Do people who opened it before now see something else?"
+   }
+  },
+  "worry": {
+   "name": "Someone may not be okay",
+   "questions": {
+    "knows": "Does the person know beforehand that someone may be told?",
+    "wrong": "What if it was only a song or a bad joke?",
+    "does": "What is the friend supposed to do?",
+    "now": "What do they see at that moment?",
+    "nobody": "What if the friend doesn't see it?",
+    "expert": "Who with experience has checked this?"
+   }
+  },
+  "legacy": {
+   "name": "After someone can't do it themselves",
+   "questions": {
+    "says": "Who says that it happened, and how is it checked?",
+    "wait": "Is there time for the person to say \"I'm still here\"?",
+    "not": "What should never be passed on?",
+    "agrees": "Does the other person know, and did they agree?",
+    "change": "How is it changed later?"
+   }
+  },
+  "formany": {
+   "name": "One person answers for a group",
+   "questions": {
+    "two": "What if two of them answer?",
+    "each": "Do we need each name, or only how many?",
+    "one": "What if only one of them changes their mind?",
+    "agree": "Do the others know that someone answered for them?",
+    "pays": "Who pays, and what if someone doesn't pay them back?"
+   }
+  },
+  "scale": {
+   "name": "The amount changes and not everything follows",
+   "questions": {
+    "not": "What doesn't grow at the same rate?",
+    "round": "What about 2.3 eggs?",
+    "most": "Is there a biggest and a smallest?",
+    "units": "When does the unit change?"
+   }
+  },
+  "strict": {
+   "name": "A strict rule that needs exceptions",
+   "questions": {
+    "except": "Who can make an exception, and does it show?",
+    "mistake": "What if the rule hits someone by mistake?",
+    "already": "What about things that had started before?",
+    "around": "How will people get around it?",
+    "urgent": "What if they really need it right now?"
+   }
+  },
+  "swap": {
+   "name": "Two people swap",
+   "questions": {
+    "official": "Does the official list change too?",
+    "back": "What if one of them changes their mind?",
+    "equal": "What if the two aren't worth the same?",
+    "noshow": "Whose fault is it if one doesn't turn up after the swap?",
+    "many": "What if three people want the same swap?",
+    "others": "Who else has to know?"
+   }
+  },
+  "unsafe": {
+   "name": "It opens something from someone else",
+   "questions": {
+    "harm": "What if it does harm?",
+    "reach": "What can it get to?",
+    "changed": "What if it's changed after they opened it once?",
+    "missing": "What if something it needs isn't there?",
+    "blame": "Who takes it down, and how fast?"
+   }
+  },
+  "outside": {
+   "name": "Something outside can stop it",
+   "questions": {
+    "who": "Who decides that it's off, and until when?",
+    "told": "What about people who are already on their way?",
+    "money": "Who loses the money?",
+    "moved": "Is it moved or dropped?",
+    "half": "What if it stops halfway?",
+    "days": "Where does the list of days off come from?"
+   }
+  },
+  "steps": {
+   "name": "One step has to be finished before the next",
+   "questions": {
+    "stuck": "What if one step gets stuck?",
+    "back": "What if something before it was wrong?",
+    "skip": "Can a step be left out?",
+    "sees": "What does the person waiting see?",
+    "cheat": "What counts as finished?"
+   }
+  },
+  "stock": {
+   "name": "The app and the real shelf don't agree",
+   "questions": {
+    "counter": "What if it's sold at the counter in the same minute?",
+    "counts": "Who keeps the number right, and how often?",
+    "wrong": "What if it says yes and it isn't there?",
+    "broken": "How do broken or missing ones come off the list?",
+    "old": "How old can the number be?"
+   }
+  },
+  "cash": {
+   "name": "Money is handed over outside the app",
+   "questions": {
+    "says": "Who says that it was paid?",
+    "change": "What if nobody has change?",
+    "less": "What if it was less than it should be?",
+    "refuse": "What if they don't want it when it comes?",
+    "later": "Can \"paid\" be changed back?"
+   }
+  },
+  "priority": {
+   "name": "Some go before others",
+   "questions": {
+    "says": "Who says that it's urgent?",
+    "waiting": "What about someone who's been waiting for a long time?",
+    "see": "Do the others see why?",
+    "already": "What if someone is already being helped?",
+    "wrong": "What if it wasn't urgent at all?"
+   }
+  },
+  "trial": {
+   "name": "Free at first, then it costs",
+   "questions": {
+    "before": "Are they told before the money goes?",
+    "again": "What stops them doing it again with a new account?",
+    "card": "Do they have to give a card or UPI at the start?",
+    "cancel": "If they cancel on day 3, do they keep it until the end?",
+    "work": "What happens to what they made during it?"
+   }
+  },
+  "reopen": {
+   "name": "Something closed comes back",
+   "questions": {
+    "long": "Until when can it be opened again?",
+    "who": "Who closes it?",
+    "place": "Does it go to the end of the line again?",
+    "silent": "What if they never say whether it's fixed?",
+    "same": "Does someone else look at it the second time?"
+   }
+  }
+ }
+}

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -268,3 +268,17 @@ class DecisionRecord(BaseModel):
     reopened_by: str | None = None
     reopened_at: datetime | None = None
     reopened_reason: str | None = None
+
+
+class IdeaRequest(BaseModel):
+    """One rough idea. The notes are ids of SpecLint's own questions, and the server looks their words up."""
+
+    idea: str = Field(min_length=1, max_length=600)
+    app: str = Field(default="", max_length=60)
+    kind: str = Field(default="", max_length=60)
+    notes: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=40)
+
+    @field_validator("idea", "app", "kind", mode="before")
+    @classmethod
+    def trimmed(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value

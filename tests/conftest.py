@@ -9,10 +9,13 @@ import pytest
 TEMPORARY = Path(tempfile.mkdtemp(prefix="speclint-tests-")) / "tests.sqlite3"
 os.environ["SPECLINT_DB_PATH"] = str(TEMPORARY)
 
-from backend.app import main, storage  # noqa: E402
+from backend.app import main, questions, storage  # noqa: E402
 
 REAL = storage.DEFAULT_DB_PATH
 storage.DEFAULT_DB_PATH = TEMPORARY  # even a test that clears the variable cannot reach the real file
+questions.LOCAL_FILE = TEMPORARY.parent / ".env"  # a test that found a real key would spend real money
+for name in questions.SETTINGS:
+    os.environ.pop(name, None)
 
 
 def _state(path: Path):
@@ -29,3 +32,4 @@ def the_real_database_is_never_touched():
 @pytest.fixture(autouse=True)
 def every_test_is_a_new_visitor():
     main.visits.clear()
+    main.budget.clear()

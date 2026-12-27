@@ -6,6 +6,7 @@
   "outputDirectory": "frontend",
   "rewrites": [
     { "source": "/", "destination": "/static/landing.html" },
+    { "source": "/idea", "destination": "/static/idea.html" },
     { "source": "/app", "destination": "/static/index.html" }
   ]
 }

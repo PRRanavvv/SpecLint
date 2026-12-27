@@ -222,13 +222,18 @@ def landings():
 
 @cache
 def measured_once():
+    return browse(MEASURE.replace("SIZES", json.dumps(DESKTOPS + PHONES)).replace("TOOL", json.dumps(TOOL)).replace("SMALL", json.dumps(SMALL_PHONES)).replace("TEXTS", json.dumps(TEXTS)))
+
+
+def browse(script):
+    """Runs a page of measurements next to the real site and API, and gives back what it found."""
     class Handler(SimpleHTTPRequestHandler):
         def do_GET(self):
             if self.path.startswith("/api/"):
                 return self.ask_the_api()
             if self.path != "/measure":
                 return super().do_GET()
-            page = ("<!doctype html>" + MEASURE.replace("SIZES", json.dumps(DESKTOPS + PHONES)).replace("TOOL", json.dumps(TOOL)).replace("SMALL", json.dumps(SMALL_PHONES)).replace("TEXTS", json.dumps(TEXTS))).encode()
+            page = ("<!doctype html>" + script).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()

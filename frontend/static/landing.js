@@ -41,6 +41,10 @@
     return () => near && draw();
   }
 
+  // A server that sleeps needs up to a minute, so it is woken while the visitor reads. Nothing they typed goes along.
+  const api = (window.SPECLINT_CONFIG?.apiBaseUrl || "").replace(/\/$/, "");
+  fetch(`${api}/api/health`).catch(() => {});
+
   // The box
 
   const idea = $("#idea");
@@ -53,14 +57,15 @@
       idea.focus();
       return;
     }
+    const tool = idea.value.trim().length > 600 ? "/app" : "/idea"; // more than an idea is a written spec
     try {
       sessionStorage.setItem("speclint-idea", idea.value); // the tool takes it out again
     } catch {
-      const link = Object.assign(document.createElement("a"), { href: "/app", textContent: "open the tool" });
+      const link = Object.assign(document.createElement("a"), { href: tool, textContent: "open the tool" });
       message.replaceChildren("Your browser blocks storage, so this page can't pass your idea on. Copy it, then ", link, " and paste it there.");
       return;
     }
-    location.assign("/app");
+    location.assign(tool);
   });
   idea.addEventListener("input", () => message.replaceChildren());
 

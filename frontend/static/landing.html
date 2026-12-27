@@ -39,6 +39,7 @@
     <link rel="preload" href="/static/fonts/Geologica-Latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/static/site.css" />
     <link rel="stylesheet" href="/static/landing.css" />
+    <script src="/static/config.js" defer></script>
     <script src="/static/landing.js" defer></script>
   </head>
   <body>
@@ -74,14 +75,14 @@
           <h1>Know what a feature involves before you build it</h1>
           <p>Describe your idea in a few sentences. SpecLint finds what you haven't decided yet, so you can keep it, shrink it or drop it.</p>
           <!-- The box has no name, so its text can never end up in an address. -->
-          <form class="box" id="ideaForm" action="/app">
+          <form class="box" id="ideaForm" action="/idea">
             <textarea id="idea" maxlength="12000" aria-label="Your feature idea" aria-describedby="ideaMessage" placeholder="Students can post lost items with a photo. The finder can message the owner."></textarea>
             <div>
               <span class="small" id="ideaMessage" role="status"></span>
               <button class="btn">Check it</button>
             </div>
           </form>
-          <p class="small soft">Free, no account needed, and your idea isn't saved on our server.</p>
+          <p class="small soft">Free, no account needed, and your idea isn't saved on our server. When you press "Check it", it may be sent to an AI service to write the questions.</p>
         </div>
 
         <div class="text how" id="how">
@@ -179,7 +180,7 @@
           </div>
           <div id="limits">
             <h2>It won't catch everything, so here's the test</h2>
-            <p class="d">Eleven new specs, with the expected gaps written down first, checked once. SpecLint tells a thin idea from a finished one. It doesn't know your product the way you do.</p>
+            <p class="d">This is the <a href="/app">check for full written specs</a>, which works by rules. Eleven new specs, with the expected gaps written down first, checked once. It tells a thin idea from a finished one. It doesn't know your product the way you do.</p>
             <ul class="res">
               <li><b>Complete specs that passed</b><span>6 of 6</span><div class="cells" aria-hidden="true"><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i></div></li>
               <li><b>Thin specs that were flagged</b><span>5 of 5</span><div class="cells" aria-hidden="true"><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i></div></li>
@@ -199,7 +200,8 @@
           <a class="btn" href="#idea" data-go>Check a feature</a>
         </div>
         <div class="foot">
-          <span>SpecLint is made by Pranav Rana, a final-year student. It works by rules, not AI.</span>
+          <span>SpecLint is made by Pranav Rana, a final-year student.</span>
+          <a href="/app">Check a full written spec</a>
           <a href="https://github.com/PRRanavvv/SpecLint">GitHub</a>
           <a href="#limits">Known limits</a>
           <a href="https://github.com/PRRanavvv/SpecLint/blob/main/LICENSE">MIT license</a>

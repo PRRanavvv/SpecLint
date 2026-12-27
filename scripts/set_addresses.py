@@ -21,7 +21,7 @@ def _origin(address: str) -> str:
 def set_addresses(site: str, api: str, folder: Path = STATIC, readme: Path = ROOT / "README.md") -> None:
     site, api = _origin(site), _origin(api)
     pages = {}
-    for file, address in (("landing.html", f"{site}/"), ("index.html", f"{site}/app")):
+    for file, address in (("landing.html", f"{site}/"), ("idea.html", f"{site}/idea"), ("index.html", f"{site}/app")):
         page = (folder / file).read_text(encoding="utf-8")
         for name, value in (("og:url", address), ("og:image", f"{site}/static/share.png")):
             page, found = re.subn(rf'(<meta property="{name}" content=")[^"]*', rf"\g<1>{value}", page)
@@ -45,4 +45,4 @@ if __name__ == "__main__":
     options.add_argument("--api", required=True, help="where the API is, for example https://your-service.onrender.com")
     chosen = options.parse_args()
     set_addresses(chosen.site, chosen.api)
-    print("Wrote landing.html, index.html, config.js and README.md. Commit all four.")
+    print("Wrote landing.html, idea.html, index.html, config.js and README.md. Commit all five.")

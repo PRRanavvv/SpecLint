@@ -84,7 +84,34 @@ git push
 
 Vercel and Render both deploy again.
 
-## 6. Check that it works
+## 6. Switch on live questions
+
+Until you do this, the idea tool asks its own ready-made questions. One key is all it needs.
+
+1. At OpenAI, put in the amount you're willing to spend, and turn **auto recharge** off. Then the key can't cost much more than that.
+2. On Render, open the service, then **Environment**, and add one variable:
+
+   | Key | Value |
+   |---|---|
+   | `OPENAI_API_KEY` | your key |
+
+   For DeepSeek, use `DEEPSEEK_API_KEY` instead. If both are there, OpenAI is used.
+3. Save, and let Render deploy again.
+4. See what it asks for four hard ideas. The key isn't needed for this:
+
+   ```powershell
+   python -m scripts.try_ai --api https://your-service.onrender.com
+   ```
+
+If it says that live questions are off, the key isn't there yet. If there is no answer, open **Logs** on Render: a line that starts with the service's name says whether it's the key, the credit or the model.
+
+- Never put the key in a file of this repository, in `config.js` or in Vercel. Everything there is public.
+- One visitor can ask for 8 ideas a minute and 60 a day, and all visitors together for 300 a day. After that the ready-made questions take over. `AI_DAILY_LIMIT` changes the 300.
+- `AI_MODEL` changes the model. Without it, OpenAI uses `gpt-6-luna` and DeepSeek uses `deepseek-flash`.
+- Any other service that works like OpenAI's needs `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL`.
+- To switch it off again, delete the variable.
+
+## 7. Check that it works
 
 1. **The API allows the page.** This prints the page's address. If it prints nothing, go back to step 4.
 
@@ -103,7 +130,7 @@ Vercel and Render both deploy again.
    Then open the page on a phone with Wi-Fi off and press "Check it". It should work, because the phone is another visitor. If it says that you've reached the limit, Render no longer passes on visitors' addresses, and everyone shares one allowance.
 5. **Links look right.** Paste the page's address into [LinkedIn's Post Inspector](https://www.linkedin.com/post-inspector/). It should show the title and the picture. Use the same tool to refresh an old preview.
 
-## 7. Roll back
+## 8. Roll back
 
 **The page.** In Vercel, open the project, then **Deployments**, pick the previous production deployment and choose **Instant Rollback**. The free plan can go back one deployment.
 
