@@ -249,6 +249,71 @@ def test_records_are_deleted_after_the_retention_period(pair, database):
     assert b"Ana's old call" not in database.read_bytes()
 
 
+def numbered(number, kind="decisions"):
+    fields = {"decision_note": f"Note {number}"} if kind == "decisions" else {"reason": f"Note {number}", "expires_at": EXPIRES}
+    return {
+        "spec_version_id": "spec_1", "issue_id": f"iss_{number}", "issue_type": "ambiguity", "severity": "low",
+        "issue_title": "T", "evidence_snapshot": "E", "owner": "O", **fields,
+    }
+
+
+@pytest.mark.parametrize("kind", ["decisions", "suppressions"])
+def test_one_browser_keeps_its_newest_records_up_to_a_limit(pair, monkeypatch, kind):
+    monkeypatch.setattr(storage, "MOST_FOR_ONE", 3, raising=False)
+    ana, ben = pair
+    ben.client.post(f"/api/{kind}", json=numbered(0, kind))
+    for number in range(5):
+        assert ana.client.post(f"/api/{kind}", json=numbered(number, kind)).status_code == 200
+    assert [note_of(record) for record in ana.list(kind)] == ["Note 4", "Note 3", "Note 2"]
+    assert [note_of(record) for record in ben.list(kind)] == ["Note 0"]  # nobody else loses anything
+
+
+@pytest.mark.parametrize("kind", ["decisions", "suppressions"])
+def test_new_keys_do_not_get_around_the_limit_for_everyone(database, monkeypatch, kind):
+    monkeypatch.setattr(storage, "MOST_IN_ALL", 4, raising=False)
+    visitors = [Visitor() for _ in range(7)]
+    for number, one in enumerate(visitors):
+        assert one.client.post(f"/api/{kind}", json=numbered(number, kind)).status_code == 200
+    assert [len(one.list(kind)) for one in visitors] == [0, 0, 0, 1, 1, 1, 1]
+
+
+def test_checked_specs_are_limited_too(pair, database, monkeypatch):
+    monkeypatch.setattr(storage, "MOST_FOR_ONE", 3, raising=False)
+    monkeypatch.setattr(storage, "MOST_IN_ALL", 5, raising=False)
+    ana, ben = pair
+    versions = [ana.analyze(title=f"Spec {number}")["spec_version_id"] for number in range(5)]
+    assert {row[0] for row in rows(database, "SELECT spec_version_id FROM workspace_specs")} == set(versions[2:])
+    for number in range(3):
+        ben.analyze(title=f"Spec {number}")
+    assert rows(database, "SELECT count(*) FROM workspace_specs") == [(5,)]
+
+
+def test_a_changed_record_counts_as_new(pair, monkeypatch):
+    monkeypatch.setattr(storage, "MOST_FOR_ONE", 2, raising=False)
+    ana, _ = pair
+    first, _ = (ana.client.post("/api/decisions", json=numbered(number)).json() for number in range(2))
+    ana.patch("decisions", first, "reopen")
+    ana.client.post("/api/decisions", json=numbered(2))
+    assert {record["decision_note"] for record in ana.list("decisions")} == {"Note 0", "Note 2"}
+
+
+def test_records_from_before_workspaces_are_never_removed_for_room(old_database, monkeypatch):
+    monkeypatch.setattr(storage, "MOST_IN_ALL", 1, raising=False)
+    _, copy = old_database
+    ownerless = "SELECT count(*) FROM decisions WHERE workspace_hash IS NULL"
+    Visitor().list("decisions")
+    before = rows(copy, ownerless)
+    for number in range(3):
+        Visitor().client.post("/api/decisions", json=numbered(number))
+    assert rows(copy, ownerless) == before != [(0,)]
+    assert rows(copy, "SELECT count(*) FROM decisions WHERE workspace_hash IS NOT NULL") == [(1,)]
+
+
+def test_the_readme_gives_the_limits_the_server_uses():
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"{storage.MOST_FOR_ONE:,} of each kind for one browser and {storage.MOST_IN_ALL:,} for everyone together" in readme
+
+
 # An empty or broken database
 
 

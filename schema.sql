@@ -2,7 +2,7 @@
 --
 -- Every record belongs to a workspace: one browser, known only by the SHA-256 hash of its key.
 -- Records from before workspaces have no hash. They stay in the file, and no query returns them.
--- Rows that belong to a workspace are deleted 30 days after their last change.
+-- Rows that belong to a workspace are deleted 30 days after their last change, or sooner when there are too many.
 
 -- Which specs a workspace has analyzed, so its records can follow a spec from one version to the next.
 -- Neither the spec nor its title is stored: spec_version_id and title_hash are hashes.
