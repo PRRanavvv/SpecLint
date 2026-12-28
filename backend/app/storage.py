@@ -41,6 +41,10 @@ SCHEMA_PATH = ROOT / "schema.sql"
 SCHEMA_VERSION = 1
 
 RETENTION_DAYS = 30
+# How many of each kind of record are kept. When there are more, the oldest go, and new ones are never refused:
+# otherwise one visitor could fill the space and keep everyone else from saving.
+MOST_FOR_ONE = 500
+MOST_IN_ALL = 20_000
 _CLEAN_UP_EVERY = 3600  # seconds
 _cleaned: dict[str, float] = {}
 
@@ -127,6 +131,14 @@ def _delete_old_records(connection: sqlite3.Connection) -> None:
             connection.execute(f"DELETE FROM {table} WHERE workspace_hash IS NOT NULL AND updated_at < ?", (oldest,))
 
 
+def _make_room(connection: sqlite3.Connection, table: str, workspace: str) -> None:
+    """Records from before workspaces belong to nobody. They are not counted and not deleted."""
+    for whose, values, most in (("workspace_hash = ?", (workspace,), MOST_FOR_ONE), ("workspace_hash IS NOT NULL", (), MOST_IN_ALL)):
+        extra = connection.execute(f"SELECT count(*) FROM {table} WHERE {whose}", values).fetchone()[0] - most
+        if extra > 0:
+            connection.execute(f"DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM {table} WHERE {whose} ORDER BY updated_at, rowid LIMIT ?)", (*values, extra))
+
+
 # Specs
 
 
@@ -159,6 +171,8 @@ def save_spec_version(
         )
         for table in ("suppressions", "decisions"):
             _carry_forward(connection, table, workspace, title_hash, spec_version_id, report.issues)
+        for table in ("suppressions", "decisions", "workspace_specs"):
+            _make_room(connection, table, workspace)
     return spec_version_id
 
 
@@ -275,6 +289,7 @@ def _save(table: str, workspace: str, payload: SuppressionCreateRequest | Decisi
             record_id = _insert(connection, table, {
                 "workspace_hash": workspace, "spec_version_id": payload.spec_version_id, "issue_id": payload.issue_id, **values,
             })
+            _make_room(connection, table, workspace)
         return _find(connection, table, workspace, record_id)
 
 

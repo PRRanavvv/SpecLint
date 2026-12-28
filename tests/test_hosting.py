@@ -1,5 +1,7 @@
 """The page has to work from Vercel's static hosting and from FastAPI, with the same files."""
 
+import base64
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -66,6 +68,52 @@ def test_netlify_is_gone():
     assert left == []
 
 
+# What browsers may do with the pages
+
+
+def rules():
+    """The headers Vercel sends with every page and file."""
+    (everything,) = VERCEL["headers"]
+    assert everything["source"] == "/(.*)"
+    return {header["key"]: header["value"] for header in everything["headers"]}
+
+
+def allowed(kind):
+    policy = dict(part.strip().split(" ", 1) for part in rules()["Content-Security-Policy"].split(";"))
+    return policy[kind].split()
+
+
+def test_no_other_site_can_show_a_page_inside_its_own():
+    assert allowed("frame-ancestors") == ["'none'"]
+    assert rules()["X-Frame-Options"] == "DENY"  # for old browsers
+
+
+def test_only_the_pages_own_scripts_run():
+    inline = [script for page in (LANDING, IDEA, PAGE) for script in re.findall(r"<script>(.*?)</script>", page, re.S)]
+    hashes = {f"'sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}'" for script in inline}
+    assert len(inline) == 4
+    assert allowed("script-src")[0] == "'self'" and set(allowed("script-src")[1:]) == hashes, "A small script in a page has changed. Put its new hash in vercel.json."
+    assert (allowed("default-src"), allowed("object-src"), allowed("base-uri"), allowed("form-action")) == (["'self'"], ["'none'"], ["'none'"], ["'self'"])
+
+
+def test_the_api_sends_the_same_rules_as_vercel():
+    with TestClient(app) as client:
+        for path in ("/", "/idea", "/app", "/static/app.js", "/api/health", "/nothing-here"):
+            assert {name: client.get(path).headers.get(name) for name in rules()} == rules(), path
+        refused = client.post("/api/analyze", content=b"x" * 400_000)
+        assert refused.status_code == 413 and refused.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_the_api_docs_still_load_their_own_viewer_and_cannot_be_framed():
+    with TestClient(app) as client:
+        assert client.get("/docs").headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+
+
+def test_the_page_may_talk_to_the_api_it_is_set_to():
+    api = json.loads(re.search(r"\{.*\}", (STATIC_PATH / "config.js").read_text(encoding="utf-8"), re.S).group(0))["apiBaseUrl"]
+    assert allowed("connect-src") == ["'self'", *([api] if api else [])]
+
+
 # How links to the page look
 
 
@@ -88,19 +136,23 @@ def copy_of_the_site(folder):
     for name in ("landing.html", "idea.html", "index.html", "config.js"):
         (folder / name).write_bytes((STATIC_PATH / name).read_bytes())
     (folder / "README.md").write_bytes((ROOT / "README.md").read_bytes())
+    (folder / "vercel.json").write_bytes((ROOT / "vercel.json").read_bytes())
     return folder
 
 
 def test_both_addresses_are_set_with_one_command_and_can_be_changed(tmp_path):
     site = copy_of_the_site(tmp_path)
     for name in ("first", "second"):
-        set_addresses(f"https://{name}.example/", f"https://{name}-api.example/", site, site / "README.md")
+        set_addresses(f"https://{name}.example/", f"https://{name}-api.example/", site, site / "README.md", site / "vercel.json")
         landing, idea, tool, config = ((site / file).read_text(encoding="utf-8") for file in ("landing.html", "idea.html", "index.html", "config.js"))
         assert [meta(page)["og:url"] for page in (landing, idea, tool)] == [f"https://{name}.example/", f"https://{name}.example/idea", f"https://{name}.example/app"]
         for page in (landing, idea, tool):
             assert meta(page)["og:image"] == f"https://{name}.example/static/share.png"
         assert f"\nDemo: https://{name}.example\n" in (site / "README.md").read_text(encoding="utf-8")
         assert json.loads(re.search(r"\{.*\}", config, re.S).group(0)) == {"apiBaseUrl": f"https://{name}-api.example"}
+        hosting = json.loads((site / "vercel.json").read_text(encoding="utf-8"))
+        assert f"connect-src 'self' https://{name}-api.example;" in hosting["headers"][0]["headers"][0]["value"]
+        assert hosting["rewrites"] == VERCEL["rewrites"]
     assert "first.example" not in landing + idea + tool and "first-api" not in config
 
 
@@ -109,7 +161,7 @@ def test_an_address_that_would_not_work_is_refused(tmp_path, address):
     site = copy_of_the_site(tmp_path)
     before = [path.read_bytes() for path in sorted(site.iterdir())]
     with pytest.raises(ValueError):
-        set_addresses(address, "https://api.example", site, site / "README.md")
+        set_addresses(address, "https://api.example", site, site / "README.md", site / "vercel.json")
     assert [path.read_bytes() for path in sorted(site.iterdir())] == before
 
 

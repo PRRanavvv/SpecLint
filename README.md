@@ -38,7 +38,7 @@ For a written spec:
 3. `rules.py` and `contradictions.py` look for gaps in those clauses and for pairs that cannot both hold.
 4. `analyzer.py` scores the result, and `acceptance.py` writes the tests.
 
-The API is FastAPI with SQLite. The page is plain HTML, CSS and JavaScript with no build step. It opens with a sample report that `scripts/build_sample.py` writes with the real analyzer, so there is something to read while a sleeping server starts.
+The API is FastAPI with SQLite. `checking.py` checks each spec in a separate process, one at a time for each visitor, so a slow spec only keeps its own visitor waiting. The page is plain HTML, CSS and JavaScript with no build step. It opens with a sample report that `scripts/build_sample.py` writes with the real analyzer, so there is something to read while a sleeping server starts.
 
 ## Run it locally
 
@@ -77,10 +77,12 @@ After changing a rule or an example, write the sample again with `python -m scri
 
 **In your browser**, until you clear the site's data: your last 12 runs with their text, your decisions and accepted risks, the theme, and a random key that stands for this browser.
 
-**On the server**, for 30 days after the last change:
+**On the server**, for up to 30 days after the last change:
 
 - your decisions and accepted risks, with the name and note you typed and the sentence they are about
 - hashes of the key, the spec and its title
+
+The server keeps up to 500 of each kind for one browser and 20,000 for everyone together. When there are more, it deletes the oldest first.
 
 The spec itself is analyzed and not saved. The demo runs on Render's free plan, which wipes its disk whenever the service restarts or goes to sleep, so server records there usually last much less than 30 days. The copy in your browser stays.
 

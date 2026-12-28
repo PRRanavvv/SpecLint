@@ -60,7 +60,7 @@ Save, and let Render deploy again.
 
 ## 5. Tell the page where the API is
 
-This writes both addresses into the page, its link preview and the README:
+This writes both addresses into the page, its link preview and the README. It also adds the API to `vercel.json`, because browsers only let the page talk to the addresses named there:
 
 ```powershell
 git switch main

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from itertools import chain
 import json
 import logging
@@ -11,12 +13,14 @@ import sqlite3
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path as PathParameter, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import questions
-from .analyzer import SpecInputError, analyze_spec
+from .browser_rules import BrowserRules
+from .checking import Busy, Checks, TooSlow, Unreadable
 from .examples import EXAMPLES
 from .limits import MAX_REQUEST_BYTES, RateLimit, RequestSizeLimit, Visits, visitor
 from .models import (
@@ -51,7 +55,19 @@ from .storage import (
 ROOT = Path(__file__).resolve().parents[2]
 STATIC_PATH = ROOT / "frontend" / "static"
 
+checks = Checks()
+
+
+@asynccontextmanager
+async def running(application: FastAPI) -> AsyncIterator[None]:
+    warming = asyncio.create_task(checks.warm_up())  # in the background, so that the health check answers at once
+    yield
+    warming.cancel()
+    checks.close()
+
+
 app = FastAPI(
+    lifespan=running,
     title="SpecLint API",
     description="A compiler-style linter for ambiguous product specs.",
     version="0.1.0",
@@ -88,8 +104,9 @@ def allow_origins(application: FastAPI, origins: list[str]) -> None:
 def protect(application: FastAPI, origins: list[str], analyses: int = ANALYSES_A_MINUTE, requests: int = REQUESTS_A_MINUTE) -> None:
     application.add_middleware(RequestSizeLimit, limit=MAX_REQUEST_BYTES)
     application.add_middleware(RateLimit, visits=visits, analyses=analyses, questions=QUESTIONS_A_MINUTE, requests=requests, on_render=ON_RENDER)
-    # Added last, so that every answer, errors included, can be read by the configured frontend.
+    # These two come last, so that they reach every answer, errors included. The configured frontend can read them all.
     allow_origins(application, origins)
+    application.add_middleware(BrowserRules)
 
 
 protect(app, parse_origins(os.getenv("SPECLINT_ALLOWED_ORIGINS", "")))
@@ -207,34 +224,36 @@ def examples() -> list[ExampleSpec]:
 
 
 @app.post("/api/analyze", response_model=SpecAnalysisResponse)
-def analyze(request: SpecAnalysisRequest, key: WorkspaceKey = None) -> SpecAnalysisResponse:
+async def analyze(spec: SpecAnalysisRequest, request: Request, key: WorkspaceKey = None) -> SpecAnalysisResponse:
     try:
-        report = analyze_spec(
-            title=request.title,
-            spec_text=request.spec_text,
-            source_spec_text=request.source_spec_text,
-            strictness=request.strictness,
-            domain=request.domain,
-            risk_overlays=request.risk_overlays,
+        report = await checks.check(visitor(request.scope, ON_RENDER), spec)
+    except Unreadable as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except TooSlow as error:
+        raise HTTPException(status_code=413, detail="This spec takes too long to check. Check one feature at a time.") from error
+    if workspace := workspace_hash(key):  # nothing is saved without a workspace to save it for
+        report.spec_version_id = await run_in_threadpool(remember, workspace, spec, report)
+    return report
+
+
+def remember(workspace: str, spec: SpecAnalysisRequest, report: SpecAnalysisResponse) -> str | None:
+    try:
+        return save_spec_version(
+            report,
+            workspace=workspace,
+            title=spec.title,
+            spec_text=spec.spec_text,
+            strictness=spec.strictness,
+            domain=spec.domain,
+            risk_overlays=spec.risk_overlays,
         )
-        workspace = workspace_hash(key)
-        if not workspace:
-            return report  # nothing is saved without a workspace to save it for
-        try:
-            report.spec_version_id = save_spec_version(
-                report,
-                workspace=workspace,
-                title=request.title,
-                spec_text=request.spec_text,
-                strictness=request.strictness,
-                domain=request.domain,
-                risk_overlays=request.risk_overlays,
-            )
-        except (OSError, sqlite3.Error):
-            report.spec_version_id = None
-        return report
-    except SpecInputError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (OSError, sqlite3.Error):
+        return None
+
+
+@app.exception_handler(Busy)
+def too_many_checks(request: Request, error: Busy) -> JSONResponse:
+    return JSONResponse({"detail": "Earlier checks are still running. Try again in 10 seconds.", "retry_after": 10}, status_code=429, headers={"Retry-After": "10"})
 
 
 @app.get("/api/suppressions", response_model=list[SuppressionRecord])
