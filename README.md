@@ -38,7 +38,7 @@ For a written spec:
 3. `rules.py` and `contradictions.py` look for gaps in those clauses and for pairs that cannot both hold.
 4. `analyzer.py` scores the result, and `acceptance.py` writes the tests.
 
-The API is FastAPI with SQLite. The page is plain HTML, CSS and JavaScript with no build step. It opens with a sample report that `scripts/build_sample.py` writes with the real analyzer, so there is something to read while a sleeping server starts.
+The API is FastAPI with SQLite. `checking.py` checks each spec in a separate process, one at a time for each visitor, so a slow spec only keeps its own visitor waiting. The page is plain HTML, CSS and JavaScript with no build step. It opens with a sample report that `scripts/build_sample.py` writes with the real analyzer, so there is something to read while a sleeping server starts.
 
 ## Run it locally
 
