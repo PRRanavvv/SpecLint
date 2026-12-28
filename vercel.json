@@ -8,5 +8,16 @@
     { "source": "/", "destination": "/static/landing.html" },
     { "source": "/idea", "destination": "/static/idea.html" },
     { "source": "/app", "destination": "/static/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; connect-src 'self'; script-src 'self' 'sha256-zgKPZbTCNiGUzIOLv3eiCLditbNBPGWBRKoc4X8ihR8=' 'sha256-dTneFmTCcDbVH7rSlPCxoASyy4tM6W1D7JlOC9yMbps=' 'sha256-mTzJkS1H9glqu5umD7nUW5bnllwQuKckmwyw1jhwLtY=' 'sha256-zRQCiGchQ5bV7w2ZptvbPKgsCntI8goWfXMpEIdOEy8='; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    }
   ]
 }

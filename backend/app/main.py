@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Str
 from fastapi.staticfiles import StaticFiles
 
 from . import questions
+from .browser_rules import BrowserRules
 from .checking import Busy, Checks, TooSlow, Unreadable
 from .examples import EXAMPLES
 from .limits import MAX_REQUEST_BYTES, RateLimit, RequestSizeLimit, Visits, visitor
@@ -103,8 +104,9 @@ def allow_origins(application: FastAPI, origins: list[str]) -> None:
 def protect(application: FastAPI, origins: list[str], analyses: int = ANALYSES_A_MINUTE, requests: int = REQUESTS_A_MINUTE) -> None:
     application.add_middleware(RequestSizeLimit, limit=MAX_REQUEST_BYTES)
     application.add_middleware(RateLimit, visits=visits, analyses=analyses, questions=QUESTIONS_A_MINUTE, requests=requests, on_render=ON_RENDER)
-    # Added last, so that every answer, errors included, can be read by the configured frontend.
+    # These two come last, so that they reach every answer, errors included. The configured frontend can read them all.
     allow_origins(application, origins)
+    application.add_middleware(BrowserRules)
 
 
 protect(app, parse_origins(os.getenv("SPECLINT_ALLOWED_ORIGINS", "")))

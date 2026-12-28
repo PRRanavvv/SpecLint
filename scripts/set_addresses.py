@@ -18,7 +18,7 @@ def _origin(address: str) -> str:
     return address.rstrip("/")
 
 
-def set_addresses(site: str, api: str, folder: Path = STATIC, readme: Path = ROOT / "README.md") -> None:
+def set_addresses(site: str, api: str, folder: Path = STATIC, readme: Path = ROOT / "README.md", hosting: Path = ROOT / "vercel.json") -> None:
     site, api = _origin(site), _origin(api)
     pages = {}
     for file, address in (("landing.html", f"{site}/"), ("idea.html", f"{site}/idea"), ("index.html", f"{site}/app")):
@@ -33,10 +33,15 @@ def set_addresses(site: str, api: str, folder: Path = STATIC, readme: Path = ROO
     about, found = re.subn(r"(?m)^Demo: .*$", f"Demo: {site}", readme.read_text(encoding="utf-8"))
     if found != 1:
         raise ValueError("README.md should have exactly one line that starts with Demo:")
+    # Browsers only let the page talk to the addresses named here.
+    rules, found = re.subn(r"connect-src 'self'[^;]*;", f"connect-src 'self' {api};", hosting.read_text(encoding="utf-8"))
+    if found != 1:
+        raise ValueError("vercel.json should have exactly one connect-src")
     readme.write_text(about, encoding="utf-8", newline="\n")
     for file, page in pages.items():
         (folder / file).write_text(page, encoding="utf-8", newline="\n")
     (folder / "config.js").write_text(config, encoding="utf-8", newline="\n")
+    hosting.write_text(rules, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
@@ -45,4 +50,4 @@ if __name__ == "__main__":
     options.add_argument("--api", required=True, help="where the API is, for example https://your-service.onrender.com")
     chosen = options.parse_args()
     set_addresses(chosen.site, chosen.api)
-    print("Wrote landing.html, idea.html, index.html, config.js and README.md. Commit all five.")
+    print("Wrote landing.html, idea.html, index.html, config.js, README.md and vercel.json. Commit all six.")
